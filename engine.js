@@ -3006,6 +3006,25 @@
   }
 
   // Как бот понял запись: «🩸 Героический Штурм: D — 15–21 ноября (вс–сб), событие бота».
+  // Сезон в профиле игрока (tickets/season-extras.md): из season.json (место с дележом, 💎) и contests.json (недели игрока).
+  // Нет недель сезона у игрока — null (блока нет).
+  function cupSeasonPlayer(file, contests, id) {
+    const sz = file && file.season;
+    if (!sz || !id) return null;
+    const weeks = (contests || []).filter((c) => c && c.season === sz.id).map((c) => {
+      const pl = (c.players || []).find((p) => String(p.id) === String(id));
+      return pl ? { id: c.id, name: c.name, n: (c.week && c.week.n) || null, points: pl.points, place: pl.place, of: (c.players || []).length, startedAt: c.startedAt } : null;
+    }).filter(Boolean).sort((a, b) => a.startedAt - b.startedAt);
+    if (!weeks.length) return null;
+    const table = sz.table || [];
+    const row = table.find((r) => String(r.id) === String(id)) || null;
+    const best = weeks.reduce((a, w) => (w.points > a.points ? w : a), weeks[0]);
+    return {
+      name: sz.name, place: row ? row.place : null, tied: row ? table.filter((r) => r.place === row.place).length : 0, of: table.length,
+      points: row ? row.points : best.points, bestWeek: row ? row.weekN : best.n, prize: row ? row.prize || 0 : 0, share: row ? row.share || 0 : 0, weeks,
+    };
+  }
+
   function calEventSummary(ev) {
     const dates = ev.start === ev.end ? calRangeText(ev.start, ev.end) : `${calRangeText(ev.start, ev.end, false)} (${calWeekday(ev.start)}–${calWeekday(ev.end)})`;
     const parts = [`${dates}${ev.time ? `, ${ev.time} МСК` : ''}`];
@@ -3034,7 +3053,7 @@
   }
 
   return {
-    CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, calEventSummary,
+    CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, calEventSummary, cupSeasonPlayer,
     bannerFor, bannersOf, bannerVersion, bannerHist, parseBannerHistCode, bannerHistCode, BHIST_MAX, createSound, squadPool, pickRuns, seededRate, createPickJob, skinOnlyStrong, leveledHero, cardLevels, stormDamage, stormTop, PICK,
     deriveHeroes, numberedHeroes, offTopHeroes, groupCacheKey, runsForGroup, hasEqualScores, offTopRow, collectGroupRows, groupError,
     packGroupResult, unpackGroupResult, cacheHash, heroId, heroCode, packCollection, unpackCollection, unpackSkinOnly, collectionCounts, codeOfId, planRename, renameImpact, renameMap, renameAllowed, renameLookup, renameText, renameDone, renameLocal, chunkText, hitsToKill, seasonNews,
