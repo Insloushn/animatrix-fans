@@ -347,6 +347,18 @@ th.left, td.left { text-align: left; }
 .move.down { color: var(--bad); }
 .move.same { color: var(--muted); font-weight: 400; }
 .tag { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent); }
+/* Теги игроков (tickets/player-tags.md): 6 цветов палитры — из цветов темы, читаются и в тёмной, и в светлой. */
+[data-tag-color="red"] { --tc: var(--bad); }
+[data-tag-color="orange"] { --tc: var(--warn); }
+[data-tag-color="green"] { --tc: var(--good); }
+[data-tag-color="blue"] { --tc: var(--cls-tank); }
+[data-tag-color="violet"] { --tc: var(--cls-hyb); }
+[data-tag-color="gray"] { --tc: var(--muted); }
+.ptags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 2px; }
+.ptag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--tc, var(--muted)); color: var(--tc, var(--muted)); background: color-mix(in srgb, var(--tc, var(--muted)) 10%, transparent); max-width: 100%; overflow-wrap: anywhere; }
+.ptwin { margin: 2px 0; }
+.ptwin .link-btn { font-weight: 600; }
+.ptag-badge { margin-right: 4px; cursor: help; font-weight: 400; }
 .skin-toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .skin-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
 
@@ -1039,6 +1051,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
     <button role="tab" data-tab="stats" aria-selected="false">Статистика</button>
     <button role="tab" data-tab="news" aria-selected="false">Новости сезона</button>
     <button role="tab" data-tab="events" aria-selected="false">События</button>
+    <button role="tab" data-tab="admin" aria-selected="false" id="adminTab" hidden>Админ</button>
     <button role="tab" data-tab="heroes" aria-selected="false" data-admin>Герои и скины</button>
     <button role="tab" data-tab="seasons" aria-selected="false" data-admin>Сезоны</button>
     <button role="tab" data-tab="add" aria-selected="false" data-admin>Добавить героев</button>
@@ -1270,6 +1283,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
     <div id="eventsOut" class="view"></div>
   </section>
 
+  <section class="view" id="view-admin" hidden><div id="adminOut"></div></section>
   <section class="view" id="view-contests" hidden>
     <div id="contestList" class="view"></div>
   </section>
@@ -1426,6 +1440,14 @@ details.card summary { cursor: pointer; font-weight: 500; }
   </section>
 </div>
 
+  <div class="rename-back" id="privacyBox" hidden role="dialog" aria-modal="true" aria-labelledby="privacyHead">
+    <div class="card rename-card">
+      <h2 id="privacyHead">🔒 Данные</h2>
+      <p id="privacyText"></p>
+      <div class="tools"><button class="btn" id="privacyClose">Понятно</button></div>
+    </div>
+  </div>
+
   <div class="rename-back" id="renameBox" data-admin hidden role="dialog" aria-modal="true" aria-labelledby="renameHead">
     <div class="card rename-card">
       <h2 id="renameHead"></h2>
@@ -1437,7 +1459,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
     </div>
   </div>
 
-<script src="engine.js?v=08f69a4838"></script>
+<script src="engine.js?v=31dd0736b8"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -2973,7 +2995,7 @@ function renderCard() {
       ${pic.none ? `<div class="pic-box pic-none" style="${rankVar(hero.rank)}">${CAT_SILHOUETTE}<p class="small">Картинки карты пока нет — пришли карту: <a href="${BOT_CARDS_LINK}" target="_blank" rel="noopener" data-tg-link>/cards</a></p></div>`
         : `<div class="pic-box"><img src="${esc(picUrl(pic))}" alt="${esc(hero.name)}${pic.skin ? `, скин ${esc(pic.skin)}` : ''}" data-pic-zoom="${esc(picUrl(pic))}"></div>`}
       <div class="pic-nav">${pics.length > 1 ? '<button class="btn ghost mini" data-pic="-1" aria-label="Предыдущая картинка">◀</button>' : ''}
-        <span>${pic.skin ? `🎭 ${esc(pic.skin)}` : pic.none ? 'Нет картинки карты' : 'Без скина'}${pics.length > 1 ? ` · ${picAt + 1}/${pics.length}` : ''}</span>
+        <span>${pic.skin ? `🎭 ${esc(pic.skin)}` : pic.none ? 'Нет картинки карты' : 'Без скина'}${pics.length > 1 ? ` · ${picAt + 1}/${pics.length}` : ''}${adminEdit('card', `${E.heroCode(hero)}|${pic.none ? '' : pic.skin || ''}`, 'Картинка (админ)')}</span>
         ${pics.length > 1 ? '<button class="btn ghost mini" data-pic="1" aria-label="Следующая картинка">▶</button>' : ''}</div>
     </div>` : '';
   const picNote = siteData ? `${mySkins.length ? `<p class="small">🎭 Твои скины: ${mySkins.map(esc).join(', ')}</p>` : ''}
@@ -3999,11 +4021,12 @@ function renderRecAdmin() {
   box.hidden = !adminWanted();
   if (box.hidden) return;
   if (viaBot) {
+    // С админ-панелью (admin.js) посещения — в её вкладке; без неё (файл не загрузился) — здесь, как раньше.
     box.innerHTML = tgAdmin()
-      ? `<div class="card-head"><div><h2>Админ</h2><p class="small" style="color:var(--good)">✓ Можно добавлять рекорды. У игроков они появятся сразу.</p></div>
-          <div class="actions"><button class="btn ghost mini" data-visits-load>👁 Посещения</button></div></div><div id="visitsOut"></div>`
+      ? `<div class="card-head"><div><h2>Админ${adminEdit('records', '', 'Админ-панель')}</h2><p class="small" style="color:var(--good)">✓ Можно добавлять рекорды. У игроков они появятся сразу.</p></div>
+          ${window.AniAdmin ? '' : '<div class="actions"><button class="btn ghost mini" data-visits-load>👁 Посещения</button></div>'}</div>${window.AniAdmin ? '' : '<div id="visitsOut"></div>'}`
       : '<h2>Вход для админа</h2><p class="small muted">Рекорды вносятся из мини-приложения Telegram: открой сайт через @AniMatrix_fansBot со своего аккаунта админа. Вне Telegram записать их нельзя — ключ не нужен.</p>';
-    if (tgAdmin()) renderVisits();
+    if (tgAdmin() && !window.AniAdmin) renderVisits();
     return;
   }
   if (siteAdmin.state === 'idle') { adminConnect(); return; }
@@ -4036,7 +4059,7 @@ const recDate = (iso) => {
 const recPlace = (place) => ({ 1: '🥇', 2: '🥈', 3: '🥉' }[place] ? `<span class="rec-medal" title="${place} место">${{ 1: '🥇', 2: '🥈', 3: '🥉' }[place]}</span>` : String(place));
 
 // Ник ведёт в профиль игрока на сайте.
-const recPlayerLink = (row) => { const key = E.recordPlayerKey(row); return `<button class="link-btn" data-rec-player="${esc(key)}">${esc(shownName(key, row.player))}</button>`; };
+const recPlayerLink = (row) => { const key = E.recordPlayerKey(row); return `<button class="link-btn" data-rec-player="${esc(key)}">${tagBadge(key)}${esc(shownName(key, row.player))}</button>`; };
 
 
 const myPlayerKey = () => {
@@ -4073,6 +4096,31 @@ const playerDir = () => {
 };
 // Имя игрока на сайте: у кого есть ID и ник в игре — ник, иначе как пришло (имя Telegram или ник из рекорда).
 const shownName = (key, name) => { const x = key && key.startsWith('id:') ? gameNicks.get(key.slice(3)) : null; return x ? x.nick : name; };
+// Теги игроков (tags.json пишет бот, tickets/player-tags.md): ID → { tags, auto, main }. Нет файла — пустая карта, всё как раньше.
+let tagFile = new Map();
+// Один главный значок перед ником (таблицы, списки): только у ключей id:, подпись — в title.
+function tagBadge(key) {
+  const b = key && key.startsWith('id:') ? E.mainBadge(tagFile, key.slice(3)) : null;
+  return b ? `<span class="ptag-badge" title="${esc(b.title)}" role="img" aria-label="${esc(b.title)}">${esc(b.emoji)}</span>` : '';
+}
+// Имя игрока по ID для строк «Твинк игрока …»: ник в игре, иначе как в списке игроков, иначе «ID …».
+function nameById(id) {
+  const key = `id:${id}`;
+  const p = playerDir().find((x) => x.key === key);
+  return shownName(key, (p && p.name) || `ID ${id}`);
+}
+// Строка тегов под ником в профиле (значок + подпись, свой — своим цветом) и связь твинк ↔ основной.
+function profileTagsHtml(key) {
+  const id = key && key.startsWith('id:') ? key.slice(3) : '';
+  if (!id || !tagFile.size) return '';
+  const list = E.playerTags(tagFile, id).filter((t) => t.type !== 'twin');
+  const main = E.twinMain(tagFile, id);
+  const twins = E.twinsOf(tagFile, id);
+  const link = (tid) => `<button type="button" class="link-btn" data-player="id:${esc(tid)}">${esc(nameById(tid))}</button>`;
+  return `${list.length ? `<div class="ptags">${list.map((t) => `<span class="ptag" data-tag-color="${esc(t.color)}" title="${esc(t.title)}">${esc(t.emoji)} ${esc(t.label)}</span>`).join('')}</div>` : ''}
+    ${main ? `<p class="small ptwin">🔗 Твинк игрока <b>${link(main)}</b></p>` : ''}
+    ${twins.length ? `<p class="small ptwin">🔗 Твинки: ${twins.map(link).join(', ')}</p>` : ''}`;
+}
 const tgUser = () => (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
 const tgUserName = () => {
   const user = tgUser();
@@ -4326,7 +4374,7 @@ function profilePendingLoad() {
   } catch (e) { /* облако недоступно */ }
 }
 // Ник ведёт в профиль; без ключа — просто текст.
-const playerNameLink = (key, name) => (key ? `<button class="link-btn pname" data-player="${esc(key)}" title="${esc(shownName(key, name))}">${esc(shownName(key, name))}</button>` : `<span class="pname" title="${esc(name)}">${esc(name)}</span>`);
+const playerNameLink = (key, name) => (key ? `<button class="link-btn pname" data-player="${esc(key)}" title="${esc(shownName(key, name))}">${tagBadge(key)}${esc(shownName(key, name))}</button>` : `<span class="pname" title="${esc(name)}">${esc(name)}</span>`);
 
 function openPlayer(key) {
   if (!key) return;
@@ -4519,12 +4567,15 @@ function renderProfile() {
       ${banner ? bannerHtml(banner) : ''}${banner ? '<div class="profile-main">' : ''}${avatarHtml(key, name, true)}
       <div class="profile-name">
         <div class="profile-title"><h2>${esc(name)}${mine ? ' <span class="tag">это ты</span>' : ''}</h2>${pastNicksHtml(p.past)}</div>
+        ${profileTagsHtml(key)}
         ${p.tgName ? `<p class="small muted profile-tg">в Telegram: ${esc(p.tgName)}</p>` : ''}
         <p class="small muted">${since ? `в AniMatrix Fans с ${esc(since)}` : pp && pp.pulls ? 'пока только крутки' : 'пока без результатов'}${p.id ? '' : ' · без Telegram'}</p>
       </div>
       <div class="actions">
         ${p.id ? `<a class="btn ghost mini" href="${BOT_PROFILE}${esc(p.id)}" target="_blank" rel="noopener">Профиль в боте</a>` : ''}
         ${siteData ? '<button class="btn ghost mini" data-profile-share>Поделиться</button>' : ''}
+        ${p.id ? adminEdit('banner', p.id, 'Баннер (админ)') : ''}
+        ${p.id ? adminEdit('tags', p.id, 'Теги (админ)', '🏷') : ''}
       </div>
       <p class="small muted" id="profileShareNote"></p>
       ${visitHtml}
@@ -4609,7 +4660,7 @@ function renderPlayers() {
   const cardsText = (p) => (p.cards > 0 ? `<span title="${esc(CARDS_PROOF)}">🃏 карт ${fmt(p.cards)}${p.skins > 0 ? ` · 🎭 скинов ${fmt(p.skins)}` : ''}</span>` : '');
   const row = (p) => { const bg = rowBg(p.key); return `<button class="player-row${bg.cls}" data-player="${esc(p.key)}">
       ${bg.html}${avatarHtml(p.key, p.name)}
-      <span class="player-text"><b title="${esc(p.name)}">${esc(p.name)}</b>
+      <span class="player-text"><b title="${esc(p.name)}">${tagBadge(p.key)}${esc(p.name)}</b>
         <small>${p.key === me ? '<span class="tag">это ты</span> ' : ''}${(p.contests || p.records || p.live
           ? [`конкурсов ${p.contests}`, `рекордов ${p.records}`, p.pulls > 0 ? `круток ${fmt(p.pulls)}` : '', cardsText(p), p.live ? '🔴 в конкурсе' : '']
           : [p.pulls > 0 ? `круток ${fmt(p.pulls)}` : '', cardsText(p)]).filter(Boolean).join(' · ')}</small></span>
@@ -4643,7 +4694,7 @@ function eventCardHtml(c, short, seen) {
     if (seen && x.id) seen.add(x.id);
     const title = x.contest ? `<button class="link-btn" data-go="contests">${esc(x.title)}</button>` : esc(x.title);
     const every = x.every && !short ? ` <span class="small muted">· каждые ${x.every} ${E.plural(x.every, 'день', 'дня', 'дней')}</span>` : '';
-    return `<li class="ev-line"><span class="ev-title"><b>${title}</b>${every}</span>${x.text && !short && firstOfRepeat ? `<span class="ev-text">${esc(x.text)}</span>` : ''}</li>`;
+    return `<li class="ev-line"><span class="ev-title"><b>${title}</b>${every}${short ? '' : adminEdit('event', x.contest ? '' : x.id)}</span>${x.text && !short && firstOfRepeat ? `<span class="ev-text">${esc(x.text)}</span>` : ''}</li>`;
   }).join('');
   return `<li class="ev-row ${cls}"><span class="ev-dates"><b>${esc(c.dates)}</b>${kind}</span><span class="ev-left">${esc(c.left)}</span><ul class="ev-lines">${lines}</ul></li>`;
 }
@@ -5276,7 +5327,7 @@ function cupSeasonCard(sz, past) {
   const started = !sz.start || sz.start <= E.calToday(Date.now());
   const tile = (label, value) => `<div class="stat-tile"><span class="small muted">${label}</span><b>${value}</b></div>`;
   return `<article class="card${past ? '' : ' live-card'}">
-    <h2>🏆 ${past ? 'Итоги сезона' : 'Сезон'} «${esc(sz.name)}»</h2>
+    <h2>🏆 ${past ? 'Итоги сезона' : 'Сезон'} «${esc(sz.name)}»${past ? '' : adminEdit('season', sz.id)}</h2>
     <p class="small muted">${sz.start ? `${started ? 'с' : 'начнётся'} ${esc(E.calRangeText(sz.start, sz.start, false))}` : ''}${sz.end && !past ? ` · до ${esc(E.calRangeText(sz.end, sz.end, false))}` : ''}${sz.endedAt ? ` · подведён ${esc(contestDate(sz.endedAt))}` : ''}</p>
     <div class="stat-tiles live-tiles">
       ${tile('Призовой банк', `${fmt(sz.bank || 0)} 💎`)}${tile('Недель', fmt((sz.weeks || []).length))}${tile('Участников', fmt(table.length))}${sz.rest && (past || top.length) ? tile('Не распределено', `${fmt(sz.rest)} 💎`) : ''}
@@ -5413,7 +5464,7 @@ function renderRatings() {
     const bg = rowBg(r.key);
     return `<button class="player-row rate-row${bg.cls}${r.key === me ? ' rate-me' : ''}" data-player="${esc(r.key)}">
       ${bg.html}<span class="rate-place">${recPlace(r.place)}</span>${avatarHtml(r.key, name)}
-      <span class="player-text"><b title="${esc(name)}">${esc(name)}</b><small>${r.key === me ? '<span class="tag">это ты</span> ' : ''}${esc(r.note)}</small></span>
+      <span class="player-text"><b title="${esc(name)}">${tagBadge(r.key)}${esc(name)}</b><small>${r.key === me ? '<span class="tag">это ты</span> ' : ''}${esc(r.note)}</small></span>
       <b class="rate-value">${esc(r.value)}</b>
     </button>`;
   };
@@ -6659,10 +6710,11 @@ function showTab(tab, before = { tab: currentTab(), card: cardState.id }) {
   closeMenu(false);
   closeDrop(false);
   renderNav();
-  ['top', 'compare', 'battle', 'card', 'cards', 'ratings', 'collection', 'news', 'records', 'contests', 'events', 'stats', 'heroes', 'seasons', 'add', 'export', 'rules'].forEach((t) => { $(`view-${t}`).hidden = t !== tab; });
+  ['top', 'compare', 'battle', 'card', 'cards', 'ratings', 'collection', 'news', 'records', 'contests', 'events', 'admin', 'stats', 'heroes', 'seasons', 'add', 'export', 'rules'].forEach((t) => { $(`view-${t}`).hidden = t !== tab; });
   if (tab === 'records') renderRecords();
   if (tab === 'contests') renderContests();
   if (tab === 'events') renderEvents();
+  if (tab === 'admin' && window.AniAdmin) window.AniAdmin.render();
   if (tab === 'card') renderCard();
   if (tab === 'cards') renderCards();
   if (tab === 'ratings') renderRatings();
@@ -6704,6 +6756,7 @@ const TAB_INFO = {
   records: { icon: '🥇', label: 'Рекорды игроков', note: 'Лучшие результаты в ивентах и событиях бота' },
   contests: { icon: '🎲', label: 'Конкурсы', note: 'Итоги конкурсов круток и лучшие за всё время' },
   events: { icon: '📅', label: 'События', note: 'Что идёт в боте игры и что скоро: события, сезоны, рынок' },
+  admin: { icon: '⚙️', label: 'Админ', note: 'Календарь, сезон, конкурс, журнал' },
   stats: { icon: '📊', label: 'Статистика', note: 'Доли рангов, классов и аниме' },
   rules: { icon: '📜', label: 'Правила боя', note: 'Как считается бой и что не подтверждено' },
   heroes: { icon: '🎭', label: 'Герои и скины', note: 'Отметки скинов и ивент-карт' },
@@ -6723,7 +6776,7 @@ function renderMenu() {
   $('menuPanel').innerHTML = E.navGroups(navTabsShown()).map((g) => {
     const tabs = g.tabs.filter((t) => !BAR_TABS.includes(t));
     return tabs.length ? `<div class="menu-group">${g.label}</div>${tabs.map(item).join('')}` : '';
-  }).join('');
+  }).join('') + privacyItem();
 }
 
 function openMenu() {
@@ -6758,6 +6811,7 @@ $('tabbar').addEventListener('click', (e) => {
 
 $('menuSheet').addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]');
+  if (e.target.closest('[data-privacy]')) { closeMenu(false); openPrivacy(); return; }
   if (go) {
     goTab(go.dataset.go);
     window.scrollTo(0, 0);
@@ -6825,8 +6879,16 @@ const dropLink = (href, icon, label, note) => `<a class="menu-item" role="menuit
 function groupDropHtml(id) {
   const g = E.navGroups(navTabsShown()).find((x) => x.id === id);
   const cur = currentTab();
-  return g ? g.tabs.map((t) => dropItem(`data-go="${t}"`, TAB_INFO[t].icon, TAB_INFO[t].label, TAB_INFO[t].note, t === cur)).join('') : '';
+  return g ? g.tabs.map((t) => dropItem(`data-go="${t}"`, TAB_INFO[t].icon, TAB_INFO[t].label, TAB_INFO[t].note, t === cur)).join('') + (id === 'more' ? privacyItem() : '') : '';
 }
+// «🔒 Данные» — в самом низу меню «☰ Ещё» (tickets/player-tags.md, п. 9): открывает текст о данных.
+const privacyItem = () => dropItem('data-privacy', '🔒', 'Данные', 'Что запоминает мини-приложение', false);
+function openPrivacy() {
+  $('privacyText').textContent = E.PRIVACY_TEXT;
+  $('privacyBox').hidden = false;
+  $('privacyClose').focus({ preventScroll: true });
+}
+function closePrivacy() { $('privacyBox').hidden = true; }
 
 // Меню аватара: личное. Вне Telegram своего ID нет — коллекция и ссылка на мини-приложение.
 function meDropHtml() {
@@ -6942,6 +7004,7 @@ $('navDrop').addEventListener('click', (e) => {
     if (tg && /^https:\/\/t\.me\//.test(link.href)) { e.preventDefault(); tg.openTelegramLink(link.href); }
     return;
   }
+  if (e.target.closest('[data-privacy]')) { closeDrop(false); openPrivacy(); return; }
   const go = e.target.closest('[data-go]');
   const me = e.target.closest('[data-me]');
   if (!go && !me) return;
@@ -7262,6 +7325,9 @@ document.addEventListener('keydown', (e) => {
 // Картинка крупно: закрывается нажатием или Esc.
 $('picZoom').addEventListener('click', () => { $('picZoom').hidden = true; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('picZoom').hidden) $('picZoom').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('privacyBox').hidden) closePrivacy(); });
+$('privacyClose').addEventListener('click', closePrivacy);
+$('privacyBox').addEventListener('click', (e) => { if (e.target === $('privacyBox')) closePrivacy(); });
 // Ссылка на героя работает из любой вкладки.
 document.querySelector('.wrap').addEventListener('click', (e) => {
   const link = e.target.closest('[data-open-card]');
@@ -8224,7 +8290,7 @@ function autoMarkAll() { autoMarkPulls(); autoMarkCards(); }
 // ---------- Файлы бота без перезагрузки (tickets/live-refresh.md) ----------
 // cards.json, nicks.json, profiles.json, pull-stats.json перечитываются: раз в 2 минуты, при возврате на страницу (не чаще раза
 // в 30 с) и 5 минут каждые 30 с после ссылки в бота за картами. Страница скрыта или сеть подвела — ничего не меняется.
-const BOT_FILES = ['pull-stats.json', 'cards.json', 'nicks.json', 'profiles.json', 'events.json'];
+const BOT_FILES = ['pull-stats.json', 'cards.json', 'nicks.json', 'profiles.json', 'events.json', 'tags.json'];
 const BOT_FILES_EVERY = 2 * 60 * 1000;
 const BOT_FILES_GAP = 30 * 1000;
 const BOT_FILES_FAST = 5 * 60 * 1000;
@@ -8256,6 +8322,7 @@ async function refreshBotFiles() {
   if (fresh['nicks.json']) gameNicks = E.gameNickMap(fresh['nicks.json']);
   if (fresh['profiles.json']) { profileFile = E.profileMap(fresh['profiles.json']); rebuildProfiles(); }
   if (fresh['events.json']) eventsFile = fresh['events.json'];
+  if (fresh['tags.json']) { tagFile = E.tagMap(fresh['tags.json']); if (!$('view-contests').hidden) renderContests(); if (!$('view-records').hidden) renderRecords(); }
   // Разобранное в облаке ещё не читали (при открытии файлов не было) — прочитать; оно само запустит автоотметку.
   if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) {
     if (!pullMark.done && (pullStats || cardsData)) pullMarksLoad();
@@ -8305,6 +8372,37 @@ function initTelegram(app) {
   const playerId = start && start.match(/^p_(\d+)$/);
   if (playerId) openPlayer(`id:${playerId[1]}`);
   sendVisit();
+  loadAdmin(start === 'admin');
+}
+
+// ---------- Админ-панель (tickets/admin-panel.md) ----------
+// admin.js грузится только у админа в Telegram на нашем адресе: игроки, github.io и браузер вне Telegram его не качают.
+// Сборка ставит метку версии (scripts/build-site.js), как у engine.js.
+const ADMIN_JS = 'admin.js?v=e8949cf300';
+function loadAdmin(open = false) {
+  if (!OWN_SITE || !tgAdmin() || window.AniAdmin || $('adminJs')) return;
+  const s = document.createElement('script');
+  s.id = 'adminJs';
+  s.src = ADMIN_JS;
+  s.onload = () => { if (window.AniAdmin) adminReady(open); };
+  document.head.appendChild(s);
+}
+// admin.js загрузился: вкладка «⚙️ Админ» в меню и ✏️ на открытом разделе.
+function adminReady(open) {
+  $('adminTab').hidden = false;
+  renderNav();
+  renderMenu();
+  renderRecAdmin();
+  renderEvents();
+  renderContests();
+  renderCard();
+  if (!$('view-profile').hidden) renderProfile();
+  if (open) showTab('admin');
+}
+// ✏️ у админа: только когда admin.js загружен; нажатие ловит admin.js (data-adm-edit — что, data-adm-id — что именно).
+function adminEdit(kind, id = '', label = 'Править', icon = '✏️') {
+  if (!window.AniAdmin) return '';
+  return `<button type="button" class="adm-edit" data-adm-edit="${kind}" data-adm-id="${esc(String(id || ''))}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`;
 }
 
 // Посещения (tickets/site-visits.md, часть Б): раз в день на устройстве — initData боту (он сам проверит подпись Telegram).
@@ -8312,9 +8410,13 @@ function initTelegram(app) {
 function sendVisit() {
   if (!OWN_SITE || !tgInitData() || tgAdmin()) return;
   const today = E.calToday(Date.now());
-  if (readStore('ani-visit', '') === today) return;
-  fetch('api/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ initData: tgInitData() }) })
-    .then((r) => { if (r.ok) writeStore('ani-visit', today); })
+  const key = E.visitKey(myPlayerKey().slice(3)); // своя у каждого ID (tickets/player-tags.md, часть 2)
+  if (readStore(key, '') === today) return;
+  let store = null;
+  try { store = window.localStorage; } catch (e) { /* без хранилища — без метки устройства */ }
+  const device = E.deviceMark(store, (n) => crypto.getRandomValues(new Uint8Array(n)));
+  fetch('api/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ initData: tgInitData(), device }) })
+    .then((r) => { if (r.ok) writeStore(key, today); })
     .catch(() => {});
 }
 
@@ -8419,6 +8521,7 @@ renderAll();
     if (site) cardsData = await loadJson(`cards.json?t=${Date.now()}`);
     if (site) gameNicks = E.gameNickMap(await loadJson(`nicks.json?t=${Date.now()}`));
     if (site) { profileFile = E.profileMap(await loadJson(`profiles.json?t=${Date.now()}`)); rebuildProfiles(); }
+    if (site) tagFile = E.tagMap(await loadJson(`tags.json?t=${Date.now()}`)); // теги игроков (tickets/player-tags.md); нет файла — без значков
     if (site) eventsFile = await loadJson(`events.json?t=${Date.now()}`); // календарь (tickets/events-calendar.md); нет файла — «Пока пусто»
     if (site) startPublic(site);
     else startLocal(offline);

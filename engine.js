@@ -1228,15 +1228,15 @@
     damage: { icon: '💥', label: 'Урон' },
   };
   const RECORD_EVENTS = [
-    { name: 'Аркейн', emoji: '🎏', unit: 'damage' },
+    { name: 'Аркейн', emoji: '🪢', unit: 'damage' },
     { name: 'Эпоха Низших', emoji: '📗', unit: 'points' },
     { name: 'Рекрут-Фест', emoji: '🥡', unit: 'points' },
     { name: 'Престиж Капитала', emoji: '💎', unit: 'diamonds' },
     { name: 'Дневной вызов', emoji: '📜', unit: 'points' },
     { name: 'Эволюция героя', emoji: '✨', unit: 'points' },
     { name: 'Героический Штурм', emoji: '🩸', unit: 'damage' },
-    { name: 'Марафон свершений', emoji: '💊', unit: 'points' },
-    { name: 'Битва отрядов', emoji: '🛡️', unit: 'points' },
+    { name: 'Марафон свершений', emoji: '🥏', unit: 'points' },
+    { name: 'Битва отрядов', emoji: '🔰', unit: 'points' },
   ];
 
   // Сведения об ивенте по названию; у своих ивентов без эмодзи результат в очках.
@@ -1863,7 +1863,7 @@
     { id: 'heroes', icon: '🏆', label: 'Герои', menu: true, tabs: ['top', 'compare', 'battle', 'card', 'cards', 'news'] },
     { id: 'contests', icon: '🎲', label: 'Конкурсы', menu: false, tabs: ['contests'] },
     { id: 'players', icon: '👥', label: 'Игроки', menu: true, tabs: ['players', 'ratings', 'records', 'stats'] },
-    { id: 'more', icon: '☰', label: 'Ещё', menu: true, tabs: ['events', 'antistress', 'heroes', 'seasons', 'add', 'export', 'rules'] },
+    { id: 'more', icon: '☰', label: 'Ещё', menu: true, tabs: ['admin', 'events', 'antistress', 'heroes', 'seasons', 'add', 'export', 'rules'] },
   ];
   // Группы только с открытыми разделами (shown — какие видны этому посетителю); пустая группа не показывается.
   function navGroups(shown) {
@@ -3025,12 +3025,549 @@
     };
   }
 
+  // ---------- Теги игроков (tickets/player-tags.md): tags.json пишет бот ----------
+  // Ручные (ставит админ): admin, mod, sponsor, custom; авто (бот): champion, top10, veteran, newbie; twin — у кого есть main.
+  // Порядок — по важности: первый тег — главный значок в таблицах. «Твинк» — последним (решение владельца 2026-11-30).
+  const TAG_ORDER = ['admin', 'mod', 'champion', 'sponsor', 'custom', 'top10', 'veteran', 'newbie', 'twin'];
+  const TAG_MANUAL = ['admin', 'mod', 'sponsor'];
+  const TAG_COLORS = ['red', 'orange', 'green', 'blue', 'violet', 'gray'];
+  const TAG_COLOR_NAMES = { red: 'красный', orange: 'оранжевый', green: 'зелёный', blue: 'синий', violet: 'фиолетовый', gray: 'серый' };
+  const TAG_INFO = {
+    admin: { emoji: '👑', label: 'Админ', color: 'red' },
+    mod: { emoji: '🛡️', label: 'Модератор', color: 'blue' },
+    champion: { emoji: '🏆', label: 'Чемпион сезона', color: 'orange' },
+    sponsor: { emoji: '🎁', label: 'Спонсор', color: 'green' },
+    custom: { emoji: '🏷', label: 'Свой тег', color: 'gray' },
+    top10: { emoji: '🏅', label: 'Топ-10 сезона', color: 'violet' },
+    veteran: { emoji: '🎖', label: 'Ветеран', color: 'gray' },
+    newbie: { emoji: '🌱', label: 'Новичок', color: 'green' },
+    twin: { emoji: '🔗', label: 'Твинк', color: 'gray' },
+  };
+  const TAG_TEXT_MAX = 24;
+  // Свой тег: текст до 24 знаков без переносов, одна эмодзи, цвет — из палитры. Не подходит — null.
+  function cleanCustomTag(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const text = String(raw.text || '').replace(/\s+/g, ' ').trim();
+    if (!text || [...text].length > TAG_TEXT_MAX) return null;
+    const emoji = String(raw.emoji || '').trim();
+    if (emoji && !isOneEmoji(emoji)) return null;
+    const color = TAG_COLORS.includes(raw.color) ? raw.color : 'gray';
+    return { type: 'custom', text, ...(emoji ? { emoji } : {}), color };
+  }
+  function isOneEmoji(s) {
+    if (s.length > 16 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) || /[\p{L}\p{N}\s]/u.test(s.replace(/[#*0-9]️?⃣/gu, ''))) return false;
+    if (typeof Intl === 'object' && Intl.Segmenter) return [...new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(s)].length === 1;
+    return true;
+  }
+  // tags.json → Map(ID → { tags, main, auto }); мусор отбрасывается. Нет файла — пустая карта (всё как без тегов).
+  function tagMap(file) {
+    const map = new Map();
+    const players = file && file.players && typeof file.players === 'object' ? file.players : {};
+    Object.keys(players).forEach((id) => {
+      const p = players[id];
+      if (!/^\d{1,20}$/.test(id) || !p || typeof p !== 'object') return;
+      const tags = (Array.isArray(p.tags) ? p.tags : []).map((t) => (t && TAG_MANUAL.includes(t.type) ? { type: t.type } : t && t.type === 'custom' ? cleanCustomTag(t) : null)).filter(Boolean);
+      const auto = (Array.isArray(p.auto) ? p.auto : []).filter((t) => t && ['champion', 'top10', 'veteran', 'newbie'].includes(t.type))
+        .map((t) => ({ type: t.type, ...(t.season ? { season: String(t.season) } : {}) }));
+      const main = /^\d{1,20}$/.test(String(p.main || '')) && String(p.main) !== id ? String(p.main) : '';
+      if (tags.length || auto.length || main) map.set(id, { tags, auto, main });
+    });
+    return map;
+  }
+  const tagEntry = (map, id) => (map && id ? map.get(String(id)) : null) || null;
+  // Основной у твинка: '' — не твинк. Цепочек нет: основной сам не бывает твинком (так пишет бот), здесь — только чтение.
+  const twinMain = (map, id) => { const e = tagEntry(map, id); return e ? e.main : ''; };
+  // Твинки основного — из main у других, по возрастанию ID.
+  function twinsOf(map, id) {
+    if (!map || !id) return [];
+    const out = [];
+    map.forEach((e, k) => { if (e.main === String(id)) out.push(k); });
+    return out.sort((a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0));
+  }
+  // Все теги игрока по порядку важности: { type, emoji, label, title, color }; label — коротко, title — с сезоном.
+  function playerTags(map, id) {
+    const e = tagEntry(map, id);
+    if (!e) return [];
+    const out = [];
+    const add = (t) => {
+      const info = TAG_INFO[t.type];
+      if (t.type === 'custom') { out.push({ type: 'custom', emoji: t.emoji || info.emoji, label: t.text, title: t.text, color: t.color || 'gray' }); return; }
+      const title = t.season ? `${info.label} «${t.season}»` : info.label;
+      out.push({ type: t.type, emoji: info.emoji, label: title, title, color: info.color, ...(t.season ? { season: t.season } : {}) });
+    };
+    TAG_ORDER.forEach((type) => {
+      if (type === 'twin') { if (e.main) add({ type }); return; }
+      e.tags.filter((t) => t.type === type).forEach(add);
+      e.auto.filter((t) => t.type === type).forEach(add);
+    });
+    return out;
+  }
+  // Главный значок для таблиц: первый по порядку или null.
+  const mainBadge = (map, id) => playerTags(map, id)[0] || null;
+
+  // ---------- Заход в мини-приложение (tickets/player-tags.md, часть 2) ----------
+  // «Сегодня уже заходил» — своя метка у каждого Telegram ID: иначе второй аккаунт на том же устройстве заход не пришлёт.
+  const visitKey = (id) => `ani-visit:${id}`;
+  const DEVICE_KEY = 'ani-device';
+  // Метка устройства: 16 случайных байт (hex), создаётся один раз. Хранилища нет — '' (метку не шлём, а не новую каждый раз).
+  function deviceMark(storage, randomBytes) {
+    if (!storage) return '';
+    try {
+      const old = storage.getItem(DEVICE_KEY) || '';
+      if (/^[0-9a-f]{32}$/.test(old)) return old;
+      const mark = Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+      storage.setItem(DEVICE_KEY, mark);
+      return storage.getItem(DEVICE_KEY) === mark ? mark : '';
+    } catch (e) { return ''; }
+  }
+  // Текст для игроков о данных (п. 9, решение владельца 2026-11-28) — один для «🔒 Данные» и privacy.html.
+  const PRIVACY_TEXT = 'Мини-приложение запоминает твой Telegram ID, дни заходов и технические данные входа (в зашифрованном виде). Это нужно, чтобы видеть, сколько нас, и честно вести конкурсы. Что ты смотришь, не записывается.';
+
   function calEventSummary(ev) {
     const dates = ev.start === ev.end ? calRangeText(ev.start, ev.end) : `${calRangeText(ev.start, ev.end, false)} (${calWeekday(ev.start)}–${calWeekday(ev.end)})`;
     const parts = [`${dates}${ev.time ? `, ${ev.time} МСК` : ''}`];
     if (ev.every) parts.push(`каждые ${ev.every} ${plural(ev.every, 'день', 'дня', 'дней')}`);
     parts.push(CAL_KINDS[ev.kind] === 'наше' ? 'наше событие' : CAL_KINDS[ev.kind] || CAL_KINDS.bot);
     return `${ev.title} — ${parts.join(', ')}`;
+  }
+
+  // ---------- Планировщик ивентов сезона (tickets/event-planner.md) ----------
+  // Сезон — 3 месяца, блоки по 7 дней, в блоке 3 разных ивента, между блоками 1–2 дня; последний день ивентов — за день до конца сезона.
+  // Правила владельца (2026-11-30): жёсткие — ошибки (публиковать нельзя), мягкие — подсказки. Страница считает сразу, бот проверяет тем же.
+  const PLAN_EVENTS = [
+    { key: 'fest', emoji: '🥡', name: 'Рекрут-Фест' },
+    { key: 'prestige', emoji: '💎', name: 'Престиж Капитала' },
+    { key: 'evo', emoji: '✨', name: 'Эволюция героя' },
+    { key: 'daily', emoji: '📜', name: 'Дневной вызов' },
+    { key: 'marathon', emoji: '🥏', name: 'Марафон свершений' },
+    { key: 'arcane', emoji: '🪢', name: 'Аркейн' },
+    { key: 'epoch', emoji: '📗', name: 'Эпоха Низших', ranks: 'many' },
+    { key: 'storm', emoji: '🩸', name: 'Героический Штурм', ranks: 'one' },
+    { key: 'squad', emoji: '🔰', name: 'Битва Отрядов' },
+  ];
+  const PLAN_BY_KEY = Object.fromEntries(PLAN_EVENTS.map((e) => [e.key, e]));
+  const PLAN_RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
+  const PLAN_STORM_RANKS = ['F', 'E', 'D', 'C', 'B', 'A'];
+  const PLAN_FIRST = ['fest', 'prestige', 'evo'];
+  const PLAN_BLOCK_DAYS = 7;
+  const PLAN_LONG = 6;  // «давно не было»: от прошлого раза 6 блоков и больше (≈ раз в месяц — каждые 3–5 блоков)
+  const PLAN_PAIR = 3;  // одинаковая пара в стольких блоках — подсказка
+  const PLAN_SEASON_KINDS = { spring: { m: 3, name: 'Весна', code: 's' }, summer: { m: 6, name: 'Лето', code: 'u' }, autumn: { m: 9, name: 'Осень', code: 'a' }, winter: { m: 12, name: 'Зима', code: 'w' } };
+  const PLAN_SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+  const PLAN_FIRST_SEASON = '2026-autumn';
+
+  // '2026-winter' → { id, name: 'Зима 2026/2027', start, end (последний день сезона), last (последний день ивентов), code: 'w26' }.
+  function planSeason(id) {
+    const m = /^(\d{4})-(spring|summer|autumn|winter)$/.exec(String(id || ''));
+    if (!m) return null;
+    const y = Number(m[1]);
+    const k = PLAN_SEASON_KINDS[m[2]];
+    const start = calIso(y, k.m, 1);
+    const next = k.m === 12 ? calIso(y + 1, 3, 1) : calIso(y, k.m + 3, 1);
+    const end = calAdd(next, -1);
+    return { id: m[0], kind: m[2], year: y, name: m[2] === 'winter' ? `${k.name} ${y}/${y + 1}` : `${k.name} ${y}`, start, end, last: calAdd(end, -1), code: `${k.code}${String(y).slice(2)}` };
+  }
+  // Сезон, в который попадает день 'ГГГГ-ММ-ДД'.
+  function planSeasonOf(day) {
+    const y = Number(String(day).slice(0, 4));
+    const mo = Number(String(day).slice(5, 7));
+    if (mo === 12) return `${y}-winter`;
+    if (mo <= 2) return `${y - 1}-winter`;
+    return `${y}-${mo <= 5 ? 'spring' : mo <= 8 ? 'summer' : 'autumn'}`;
+  }
+  // На n сезонов вперёд (n < 0 — назад).
+  function planSeasonShift(id, n) {
+    const s = planSeason(id);
+    if (!s) return null;
+    const i = s.year * 4 + PLAN_SEASON_ORDER.indexOf(s.kind) + n;
+    return `${Math.floor(i / 4)}-${PLAN_SEASON_ORDER[((i % 4) + 4) % 4]}`;
+  }
+
+  // Сколько блоков влезает и перерывы по умолчанию: по 1 дню, лишние дни — по одному, равномерно.
+  function planLayout(seasonId) {
+    const s = planSeason(seasonId);
+    if (!s) return null;
+    const days = calDiff(s.start, s.last) + 1;
+    const n = Math.floor((days + 1) / (PLAN_BLOCK_DAYS + 1));
+    const extra = days - n * PLAN_BLOCK_DAYS - (n - 1);
+    const gaps = Array(n - 1).fill(1);
+    for (let k = 0; k < extra; k++) gaps[Math.min(n - 2, Math.floor(((k + 0.5) * (n - 1)) / extra))] += 1;
+    return { n, extra, gaps };
+  }
+  const planDay = (iso) => `${calDate(iso).getUTCDate()} ${CAL_MONTHS[calDate(iso).getUTCMonth()]}`;
+  // «1–7 декабря», «25 сентября – 1 октября» (без года — как в посте владельца).
+  function planRangeText(start, end) {
+    const a = calDate(start);
+    const b = calDate(end);
+    return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}–${planDay(end)}` : `${planDay(start)} – ${planDay(end)}`;
+  }
+  // Даты блоков по перерывам. ok — последний блок кончается ровно за день до конца сезона.
+  function planDates(seasonId, gaps) {
+    const s = planSeason(seasonId);
+    const lay = planLayout(seasonId);
+    if (!s) return { ok: false, blocks: [], error: 'Нет такого сезона' };
+    const g = Array.isArray(gaps) && gaps.length === lay.n - 1 ? gaps : lay.gaps;
+    const blocks = [];
+    let start = s.start;
+    for (let i = 0; i < lay.n; i++) {
+      const end = calAdd(start, PLAN_BLOCK_DAYS - 1);
+      blocks.push({ start, end, gap: i < lay.n - 1 ? g[i] : 0 });
+      start = calAdd(end, (g[i] || 0) + 1);
+    }
+    const lastEnd = blocks[blocks.length - 1].end;
+    const diff = calDiff(lastEnd, s.last);
+    const bad = g.some((x) => !Number.isInteger(x) || x < 1);
+    let error = '';
+    if (bad) error = 'Перерыв между блоками — не меньше 1 дня.';
+    else if (diff > 0) error = `Последний блок кончается ${planDay(lastEnd)}, а должен ${planDay(s.last)}: добавь ${diff} ${plural(diff, 'день', 'дня', 'дней')} в перерывы.`;
+    else if (diff < 0) error = `Последний блок кончается ${planDay(lastEnd)}, а должен ${planDay(s.last)}: убери ${-diff} ${plural(-diff, 'день', 'дня', 'дней')} из перерывов.`;
+    return { ok: !error, blocks, error, last: s.last };
+  }
+
+  const planRankSort = (list) => PLAN_RANKS.filter((r) => list.includes(r));
+  // Ячейка: null или { key, ranks }; ранги — только для Эпохи (несколько) и Штурма (один, F–A).
+  function planCell(c) {
+    if (!c || typeof c !== 'object' || !PLAN_BY_KEY[c.key]) return null;
+    const kind = PLAN_BY_KEY[c.key].ranks;
+    const raw = Array.isArray(c.ranks) ? c.ranks.map((r) => String(r).toUpperCase()) : [];
+    const ranks = kind === 'many' ? planRankSort(raw) : kind === 'one' ? raw.filter((r) => PLAN_STORM_RANKS.includes(r)).slice(0, 1) : [];
+    return { key: c.key, ranks };
+  }
+  function planEmpty(seasonId) {
+    const lay = planLayout(seasonId);
+    return lay ? { v: 1, season: seasonId, gaps: lay.gaps.slice(), blocks: Array.from({ length: lay.n }, () => [null, null, null]) } : null;
+  }
+  // Черновик из запроса или файла → целый вид (лишнее отброшено, не хватает — пусто).
+  function planNormalize(raw, seasonId) {
+    const base = planEmpty(seasonId);
+    if (!base) return null;
+    const r = raw && typeof raw === 'object' ? raw : {};
+    if (Array.isArray(r.gaps) && r.gaps.length === base.gaps.length && r.gaps.every((x) => Number.isInteger(x) && x >= 1 && x <= 7)) base.gaps = r.gaps.slice();
+    const blocks = Array.isArray(r.blocks) ? r.blocks : [];
+    base.blocks = base.blocks.map((b, i) => [0, 1, 2].map((c) => planCell(Array.isArray(blocks[i]) ? blocks[i][c] : null)));
+    return base;
+  }
+
+  // «📗 Эпоха Низших: F B S SSS» (календарь) или «📗 Эпоха Низших F B S SSS» (пост, sep: ' ').
+  function planTitle(cell, sep = ': ') {
+    const ev = PLAN_BY_KEY[cell.key];
+    return `${ev.emoji} ${ev.name}${cell.ranks && cell.ranks.length ? `${sep}${cell.ranks.join(' ')}` : ''}`;
+  }
+  const planLetters = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я]/g, '');
+  // Ивент по названию события календаря или строке поста (эмодзи и регистр не важны).
+  function planKeyOf(title) {
+    const t = planLetters(title);
+    const ev = PLAN_EVENTS.find((e) => t.startsWith(planLetters(e.name)));
+    return ev ? ev.key : null;
+  }
+  const planFestBlock = (i, n) => i % 2 === 0 && i <= n - 3; // 0-based: блоки 1, 3, 5, … кроме двух последних
+  const planKeys = (block) => block.filter(Boolean).map((c) => c.key);
+
+  // Проверка расписания. history — расписания прошлых сезонов (для Штурма за 3 сезона).
+  // → { dates, errors: [{ block, text, kind: 'rule' | 'fill' }], warnings: [{ block, text }], empty, counts, since(b), current, epoch, storm, ok }.
+  function planCheck(plan, history = []) {
+    const s = planSeason(plan.season);
+    const n = plan.blocks.length;
+    const dates = planDates(plan.season, plan.gaps);
+    const errors = [];
+    const warnings = [];
+    const err = (block, text, kind = 'rule') => errors.push({ block, text, kind });
+    const warn = (block, text) => warnings.push({ block, text });
+    const name = (k) => PLAN_BY_KEY[k].name;
+    const B = (i) => `Блок ${i + 1}`;
+    if (!dates.ok) err(null, dates.error);
+    let empty = 0;
+    plan.blocks.forEach((block, i) => {
+      const keys = planKeys(block);
+      empty += 3 - keys.length;
+      const full = keys.length === 3;
+      [...new Set(keys)].filter((k) => keys.indexOf(k) !== keys.lastIndexOf(k)).forEach((k) => err(i, `${B(i)}: «${name(k)}» дважды — в блоке 3 разных ивента.`));
+      if (i === 0 && keys.some((k) => !PLAN_FIRST.includes(k))) err(i, 'Блок 1 — всегда Рекрут-Фест, Престиж Капитала и Эволюция героя.');
+      if (i === n - 1 && full && !keys.includes('prestige')) err(i, `${B(i)} (последний): нужен Престиж Капитала.`);
+      if (planFestBlock(i, n) && full && !keys.includes('fest')) err(i, `${B(i)}: нужен Рекрут-Фест (он через блок: 1, 3, 5, …).`);
+      if (!planFestBlock(i, n) && keys.includes('fest')) err(i, `${B(i)}: Рекрут-Фест здесь нельзя — только в блоках ${plan.blocks.map((x, j) => j).filter((j) => planFestBlock(j, n)).map((j) => j + 1).join(', ')}.`);
+      block.forEach((c) => {
+        if (!c) return;
+        if (c.key === 'epoch' && !c.ranks.length) err(i, `${B(i)}: у Эпохи Низших не выбраны ранги.`, 'fill');
+        if (c.key === 'storm' && !c.ranks.length) err(i, `${B(i)}: у Героического Штурма не выбран ранг.`, 'fill');
+      });
+    });
+    if (empty) err(null, `Пустых ячеек: ${empty}.`, 'fill');
+
+    // Счётчик и «давно не было».
+    const where = {};
+    PLAN_EVENTS.forEach((e) => { where[e.key] = []; });
+    plan.blocks.forEach((block, i) => [...new Set(planKeys(block))].forEach((k) => where[k].push(i)));
+    const others = PLAN_EVENTS.filter((e) => e.key !== 'fest');
+    const avg = others.reduce((sum, e) => sum + where[e.key].length, 0) / others.length;
+    const counts = PLAN_EVENTS.map((e) => ({ key: e.key, n: where[e.key].length, low: e.key !== 'fest' && where[e.key].length <= avg - 1 }))
+      .sort((a, b) => b.n - a.n || PLAN_EVENTS.findIndex((e) => e.key === a.key) - PLAN_EVENTS.findIndex((e) => e.key === b.key));
+    const current = plan.blocks.findIndex((b) => planKeys(b).length < 3);
+    // Сколько блоков ивента не было к блоку b (null — в этом сезоне ещё не было).
+    const since = (b) => PLAN_EVENTS.map((e) => {
+      const before = where[e.key].filter((i) => i < b);
+      return { key: e.key, blocks: before.length ? b - before[before.length - 1] : null };
+    }).sort((x, y) => (y.blocks === null ? 99 : y.blocks) - (x.blocks === null ? 99 : x.blocks));
+
+    // Мягкие: соседние блоки, давно не было, повторы троек и пар.
+    for (let i = 0; i + 1 < n; i++) {
+      const next = planKeys(plan.blocks[i + 1]);
+      [...new Set(planKeys(plan.blocks[i]))].filter((k) => next.includes(k)).forEach((k) => warn(i + 1, `Блоки ${i + 1} и ${i + 2}: «${name(k)}» подряд.`));
+    }
+    PLAN_EVENTS.forEach((e) => {
+      const list = where[e.key];
+      for (let j = 1; j < list.length; j++) if (list[j] - list[j - 1] >= PLAN_LONG) warn(list[j], `«${e.name}»: перерыв ${list[j] - list[j - 1] - 1} ${plural(list[j] - list[j - 1] - 1, 'блок', 'блока', 'блоков')} (между блоками ${list[j - 1] + 1} и ${list[j] + 1}).`);
+      if (!empty && !list.length) warn(null, `«${e.name}» — ни разу за сезон.`);
+    });
+    if (!empty) counts.filter((c) => c.low).forEach((c) => warn(null, `«${name(c.key)}» — ${c.n} за сезон, меньше остальных.`));
+    const sets = plan.blocks.map((b) => planKeys(b)).map((k) => (k.length === 3 ? k.slice().sort().join('+') : ''));
+    sets.forEach((key, i) => { const j = sets.indexOf(key); if (key && j < i) warn(i, `Блоки ${j + 1} и ${i + 1}: одинаковые тройки ивентов.`); });
+    const pairs = {};
+    plan.blocks.forEach((b, i) => {
+      const k = [...new Set(planKeys(b))].sort();
+      for (let x = 0; x < k.length; x++) for (let y = x + 1; y < k.length; y++) (pairs[`${k[x]}+${k[y]}`] = pairs[`${k[x]}+${k[y]}`] || []).push(i);
+    });
+    Object.entries(pairs).filter(([, list]) => list.length >= PLAN_PAIR).forEach(([p, list]) => {
+      const [a, b] = p.split('+');
+      warn(null, `Пара «${name(a)} + ${name(b)}» — в блоках ${list.map((i) => i + 1).join(', ')}.`);
+    });
+
+    // Эпоха Низших: все ранги за сезон, без перекоса, SS и SSS чередуются, в последней — оба.
+    const epochs = [];
+    plan.blocks.forEach((b, i) => b.forEach((c) => { if (c && c.key === 'epoch') epochs.push({ block: i, ranks: c.ranks }); }));
+    const used = new Set(epochs.flatMap((x) => x.ranks));
+    const tailFull = (i) => plan.blocks.slice(i + 1).every((b) => planKeys(b).length === 3);
+    let prevSs = '';
+    epochs.forEach((x, j) => {
+      if (!x.ranks.length) return;
+      const B2 = `${B(x.block)}, Эпоха`;
+      const isLast = j === epochs.length - 1 && tailFull(x.block);
+      if (x.ranks.length < 3 || x.ranks.length > 5) warn(x.block, `${B2}: ${x.ranks.length} ${plural(x.ranks.length, 'ранг', 'ранга', 'рангов')}, обычно около 4.`);
+      if (!x.ranks.some((r) => ['F', 'E', 'D'].includes(r))) warn(x.block, `${B2}: нет низких рангов (F, E, D) — перекос вверх.`);
+      if (!x.ranks.some((r) => ['S', 'SS', 'SSS'].includes(r))) warn(x.block, `${B2}: нет высоких рангов (S, SS, SSS) — перекос вниз.`);
+      const ss = x.ranks.includes('SS');
+      const sss = x.ranks.includes('SSS');
+      if (isLast) { if (!ss || !sss) warn(x.block, `${B2} (последняя в сезоне): нужны оба — SS и SSS.`); return; }
+      if (ss && sss) warn(x.block, `${B2}: SS и SSS вместе — только в последней Эпохе сезона.`);
+      else if (!ss && !sss) warn(x.block, `${B2}: нет ни SS, ни SSS — нужен один из них.`);
+      else {
+        const cur = ss ? 'SS' : 'SSS';
+        if (cur === prevSs) warn(x.block, `${B2}: снова ${cur} — SS и SSS чередуются.`);
+        prevSs = cur;
+      }
+    });
+    const missing = PLAN_RANKS.filter((r) => !used.has(r));
+    if (!empty && epochs.length && missing.length) warn(null, `Эпоха Низших: за сезон не было рангов ${missing.join(', ')}.`);
+    const lastSs = [...epochs].reverse().find((x) => x.ranks.length && !(x.ranks.includes('SS') && x.ranks.includes('SSS')));
+    const epoch = { count: epochs.length, missing, next: lastSs ? (lastSs.ranks.includes('SS') ? 'SSS' : 'SS') : 'SS или SSS' };
+
+    // Героический Штурм: за 3 сезона подряд (этот и 2 прошлых) — все 6 рангов.
+    const past = [planSeasonShift(plan.season, -2), planSeasonShift(plan.season, -1)].map((id) => (history || []).find((p) => p && p.season === id)).filter(Boolean);
+    const stormsOf = (p) => p.blocks.flatMap((b, i) => b.filter((c) => c && c.key === 'storm' && c.ranks.length).map((c) => ({ block: i, rank: c.ranks[0] })));
+    const window = [...past.map((p) => ({ season: p.season, name: planSeason(p.season).name, ranks: stormsOf(p).map((x) => x.rank) })), { season: plan.season, name: s.name, ranks: stormsOf(plan).map((x) => x.rank) }];
+    const seen = new Set();
+    window.forEach((w) => w.ranks.forEach((r) => seen.add(r)));
+    const need = PLAN_STORM_RANKS.filter((r) => !seen.has(r));
+    const before = new Set(past.flatMap((p) => stormsOf(p).map((x) => x.rank)));
+    const mine = stormsOf(plan);
+    mine.forEach((x, j) => {
+      const again = before.has(x.rank) || mine.slice(0, j).some((y) => y.rank === x.rank);
+      const left = PLAN_STORM_RANKS.filter((r) => !before.has(r) && !mine.slice(0, j).some((y) => y.rank === r));
+      if (again && left.length) warn(x.block, `${B(x.block)}, Штурм ${x.rank}: уже был за 3 сезона, а ${left.join(', ')} — ещё нет.`);
+    });
+    const storm = { window, need };
+
+    const rules = errors.filter((e) => e.kind === 'rule');
+    return { dates, errors, warnings, rules, empty, counts, since, current, epoch, storm, ok: !errors.length };
+  }
+
+  // Детерминированный «шум» для «другого варианта»: одинаковый ввод — одинаковый результат.
+  function planNoise(variant, ...parts) {
+    if (!variant) return 0;
+    let h = 2166136261;
+    const s = `${variant}|${parts.join('|')}`;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return (h % 1000) / 1000;
+  }
+
+  // «Заполнить пустые»: жёсткие правила — всегда, мягкие — как можно лучше (давность, счётчик, без повторов троек и соседних).
+  // Заполненное владельцем не меняется; ранги — тоже только там, где их нет.
+  function planFill(plan, history = [], variant = 0) {
+    const p = { ...plan, gaps: plan.gaps.slice(), blocks: plan.blocks.map((b) => b.map((c) => (c ? { key: c.key, ranks: c.ranks.slice() } : null))) };
+    const n = p.blocks.length;
+    const keysAt = (i) => (i >= 0 && i < n ? planKeys(p.blocks[i]) : []);
+    const count = (k) => p.blocks.filter((b) => planKeys(b).includes(k)).length;
+    const lastBefore = (k, i) => { for (let j = i - 1; j >= 0; j--) if (keysAt(j).includes(k)) return j; return -1; };
+    const nextAfter = (k, i) => { for (let j = i + 1; j < n; j++) if (keysAt(j).includes(k)) return j; return -1; };
+    const pairCount = (a, b) => p.blocks.filter((x) => { const k = planKeys(x); return k.includes(a) && k.includes(b); }).length;
+    const others = PLAN_EVENTS.filter((e) => e.key !== 'fest').map((e) => e.key);
+    for (let i = 0; i < n; i++) {
+      const block = p.blocks[i];
+      for (let c = 0; c < 3; c++) {
+        if (block[c]) continue;
+        const have = planKeys(block);
+        const holes = block.filter((x) => !x).length;
+        let pool;
+        if (i === 0) pool = PLAN_FIRST.filter((k) => !have.includes(k));
+        else if (planFestBlock(i, n) && !have.includes('fest')) pool = ['fest'];
+        else if (i === n - 1 && !have.includes('prestige')) pool = ['prestige'];
+        else pool = others.filter((k) => !have.includes(k));
+        if (!pool.length) continue;
+        const score = (k) => {
+          let v = 0;
+          if (keysAt(i - 1).includes(k) || keysAt(i + 1).includes(k)) v += 100;
+          // Перед последним блоком (там Престиж) Престиж не ставим.
+          if (k === 'prestige' && i === n - 2) v += 100;
+          if (holes === 1) {
+            const set = [...have, k].sort().join('+');
+            if (p.blocks.some((b, j) => j !== i && planKeys(b).length === 3 && planKeys(b).slice().sort().join('+') === set)) v += 200;
+          }
+          have.forEach((h) => { v += pairCount(h, k) * 12; });
+          const prev = lastBefore(k, i);
+          const next = nextAfter(k, i);
+          v -= Math.min(prev < 0 ? i + 3 : i - prev, 6) * 6;
+          if (next >= 0) v -= Math.min(next - i, 6) * 3;
+          v += count(k) * 10;
+          return v + planNoise(variant, i, c, k) * 14;
+        };
+        const best = pool.map((k) => ({ k, v: score(k) })).sort((a, b) => a.v - b.v || others.indexOf(a.k) - others.indexOf(b.k))[0];
+        block[c] = { key: best.k, ranks: [] };
+      }
+    }
+    // Ранги — вторым проходом, когда известно, какая Эпоха последняя.
+    const epochs = [];
+    p.blocks.forEach((b) => b.forEach((c) => { if (c && c.key === 'epoch') epochs.push(c); }));
+    epochs.forEach((cell, j) => {
+      if (cell.ranks.length) return;
+      const used = new Set(epochs.filter((x) => x !== cell).flatMap((x) => x.ranks));
+      const isLast = j === epochs.length - 1;
+      let ss;
+      if (isLast) ss = ['SS', 'SSS'];
+      else {
+        const prev = epochs.slice(0, j).reverse().find((x) => x.ranks.length && x.ranks.includes('SS') !== x.ranks.includes('SSS'));
+        const next = epochs.slice(j + 1).find((x) => x.ranks.length && x.ranks.includes('SS') !== x.ranks.includes('SSS') && epochs.indexOf(x) !== epochs.length - 1);
+        if (prev) ss = [prev.ranks.includes('SS') ? 'SSS' : 'SS'];
+        else if (next) ss = [next.ranks.includes('SS') ? 'SSS' : 'SS'];
+        else ss = ['SSS'];
+      }
+      const groups = [['F', 'E', 'D'], ['C', 'B'], ['A', 'S']];
+      const pick = groups.map((g, gi) => {
+        const fresh = g.filter((r) => !used.has(r));
+        const list = fresh.length ? fresh : g;
+        return list[Math.floor(planNoise(variant || 1, 'epoch', j, gi) * 1000 + j) % list.length];
+      });
+      cell.ranks = planRankSort([...pick, ...ss]);
+      cell.ranks.forEach((r) => used.add(r));
+    });
+    const past = [planSeasonShift(p.season, -2), planSeasonShift(p.season, -1)].map((id) => (history || []).find((x) => x && x.season === id)).filter(Boolean);
+    const window = past.flatMap((x) => x.blocks.flatMap((b) => b.filter((c) => c && c.key === 'storm' && c.ranks.length).map((c) => c.ranks[0])));
+    const storms = [];
+    p.blocks.forEach((b) => b.forEach((c) => { if (c && c.key === 'storm') storms.push(c); }));
+    storms.forEach((cell) => {
+      if (cell.ranks.length) return;
+      const seen = [...window, ...storms.filter((x) => x !== cell && x.ranks.length).map((x) => x.ranks[0])];
+      const need = PLAN_STORM_RANKS.filter((r) => !seen.includes(r));
+      const prev = storms.slice(0, storms.indexOf(cell)).reverse().find((x) => x.ranks.length);
+      const far = (r) => (prev ? -Math.abs(PLAN_STORM_RANKS.indexOf(r) - PLAN_STORM_RANKS.indexOf(prev.ranks[0])) : 0);
+      const list = need.length ? need : PLAN_STORM_RANKS.slice().sort((a, b) => seen.filter((r) => r === a).length - seen.filter((r) => r === b).length || far(a) - far(b));
+      cell.ranks = [list[0]];
+    });
+    return p;
+  }
+
+  // События календаря из расписания: { cell: 'b3c2', key, title, start, end } — по одному на заполненную ячейку.
+  function planEvents(plan) {
+    const d = planDates(plan.season, plan.gaps);
+    const out = [];
+    plan.blocks.forEach((b, i) => b.forEach((c, j) => {
+      if (c && d.blocks[i]) out.push({ cell: `b${i + 1}c${j + 1}`, key: c.key, title: planTitle(c), start: d.blocks[i].start, end: d.blocks[i].end });
+    }));
+    return out;
+  }
+
+  // Текст поста для игроков — в формате владельца, без ✅ и 🏆; счётчик — по убыванию, при равных — кто раньше появился.
+  function planPostText(plan) {
+    const d = planDates(plan.season, plan.gaps);
+    const lines = ['📅 Расписание ивентов'];
+    const first = {};
+    const count = {};
+    plan.blocks.forEach((b, i) => {
+      if (!b.some(Boolean)) return;
+      lines.push(planRangeText(d.blocks[i].start, d.blocks[i].end));
+      b.forEach((c, j) => {
+        if (!c) return;
+        lines.push(`- ${planTitle(c, ' ')}`);
+        if (!(c.key in first)) first[c.key] = i * 3 + j;
+        count[c.key] = (count[c.key] || 0) + 1;
+      });
+    });
+    const keys = Object.keys(count).sort((a, b) => count[b] - count[a] || first[a] - first[b]);
+    if (keys.length) {
+      lines.push('📊 Итоговое количество ивентов за сезон:');
+      keys.forEach((k) => lines.push(`- ${PLAN_BY_KEY[k].emoji} ${PLAN_BY_KEY[k].name}: x${count[k]}`));
+    }
+    return lines.join('\n');
+  }
+
+  // Разбор поста или черновика владельца (с ✅ или без, «1🏆» — личные отметки, счётчик в конце не читается).
+  // → { plan } или { error }. Даты должны лечь в сезон: первый блок — с 1-го дня, по 7 дней.
+  const PLAN_MONTH_STEMS = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+  const planMonth = (word) => {
+    const w = String(word || '').toLowerCase();
+    const i = PLAN_MONTH_STEMS.findIndex((st) => w.startsWith(st));
+    return i < 0 ? null : i + 1;
+  };
+  const PLAN_LATIN = { 'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'Д': 'D', 'Ф': 'F', 'Ѕ': 'S' };
+  function planParse(text, seasonId) {
+    const s = planSeason(seasonId);
+    const lay = planLayout(seasonId);
+    if (!s) return { error: 'Нет такого сезона.' };
+    const dayIn = (d, mo) => [s.year, s.year + 1].map((y) => calIso(y, mo, d)).find((iso) => calValid(iso) && iso >= s.start && iso <= s.end) || null;
+    const blocks = [];
+    const bad = [];
+    for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (/📊/.test(line)) break;
+      if (/^📅/.test(line) || /^\d+\s*🏆\s*$/.test(line) || /[xх×]\s*\d+\s*$/i.test(line)) continue;
+      const dm = /^(?:✅\s*)?(\d{1,2})(?:\s+([а-яё]+))?\s*[-–—]\s*(\d{1,2})\s+([а-яё]+)\s*$/i.exec(line);
+      if (dm) {
+        const m2 = planMonth(dm[4]);
+        const m1 = dm[2] ? planMonth(dm[2]) : m2;
+        const start = m1 && dayIn(Number(dm[1]), m1);
+        const end = m2 && dayIn(Number(dm[3]), m2);
+        if (!start || !end) { bad.push(`даты «${line}» — не в сезоне ${s.name}`); continue; }
+        blocks.push({ start, end, cells: [], line });
+        continue;
+      }
+      const body = line.replace(/^[-•—*]\s*/, '');
+      const key = planKeyOf(body.replace(/^[^a-zа-яё]+/i, ''));
+      if (!key) { bad.push(`не понял строку «${line}»`); continue; }
+      if (!blocks.length) { bad.push(`ивент до первых дат: «${line}»`); continue; }
+      const ev = PLAN_BY_KEY[key];
+      const re = new RegExp(ev.name.split(/[\s-]+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]*'), 'i');
+      const at = re.exec(body.replace(/ё/gi, 'е'));
+      const rest = at ? body.slice(at.index + at[0].length) : '';
+      const ranks = rest.replace(/[:,;]/g, ' ').split(/\s+/).filter(Boolean).map((t) => t.toUpperCase().split('').map((ch) => PLAN_LATIN[ch] || ch).join('')).filter((t) => PLAN_RANKS.includes(t));
+      const cur = blocks[blocks.length - 1];
+      if (cur.cells.length >= 3) { bad.push(`в блоке «${cur.line}» больше 3 ивентов`); continue; }
+      cur.cells.push(planCell({ key, ranks }));
+    }
+    if (bad.length) return { error: `Не получилось: ${bad.slice(0, 5).join('; ')}.` };
+    if (blocks.length !== lay.n) return { error: `Блоков ${blocks.length}, а в сезоне ${s.name} их ${lay.n}.` };
+    if (blocks[0].start !== s.start) return { error: `Первый блок должен начинаться ${planDay(s.start)}, а начинается ${planDay(blocks[0].start)}.` };
+    const gaps = [];
+    for (let i = 0; i < blocks.length; i++) {
+      if (calDiff(blocks[i].start, blocks[i].end) !== PLAN_BLOCK_DAYS - 1) return { error: `Блок «${blocks[i].line}» — не 7 дней.` };
+      if (i) {
+        const g = calDiff(blocks[i - 1].end, blocks[i].start) - 1;
+        if (g < 1) return { error: `Между «${blocks[i - 1].line}» и «${blocks[i].line}» нет перерыва.` };
+        gaps.push(g);
+      }
+    }
+    const plan = planNormalize({ gaps, blocks: blocks.map((b) => [0, 1, 2].map((j) => b.cells[j] || null)) }, seasonId);
+    if (plan.gaps.join() !== gaps.join()) return { error: 'Перерывы между блоками не подходят (1–7 дней).' };
+    return { plan };
   }
 
   // Общий переключатель звука сайта: одно состояние на всё, хранится в storage (может быть недоступен).
@@ -3052,12 +3589,91 @@
     return api;
   }
 
+  // ---------- Картинки тайтла из админ-панели (tickets/card-import.md) ----------
+  // Оглавление zip (центральный каталог) → [{ name, method, size, csize, start }]; распаковка — на странице (DecompressionStream).
+  // Имена: флаг UTF-8 или UTF-8 без флага; иначе — CP866 (архиватор Windows с русскими именами).
+  function zipName(raw, utf8) {
+    if (typeof TextDecoder === 'undefined') return String.fromCharCode(...raw);
+    if (utf8) return new TextDecoder('utf-8').decode(raw);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(raw); } catch (e) { /* не UTF-8 */ }
+    try { return new TextDecoder('ibm866').decode(raw); } catch (e) { return new TextDecoder('utf-8').decode(raw); }
+  }
+  function zipEntries(bytes) {
+    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    let end = -1;
+    for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i -= 1) if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    if (end < 0) throw new Error('Это не zip-архив');
+    const count = dv.getUint16(end + 10, true);
+    const dir = dv.getUint32(end + 16, true);
+    if (count === 0xffff || dir === 0xffffffff) throw new Error('Архив в формате zip64 — сожми папку обычным zip');
+    const out = [];
+    let p = dir;
+    for (let n = 0; n < count; n += 1) {
+      if (p + 46 > u.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('Архив повреждён');
+      const flags = dv.getUint16(p + 8, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const skip = nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+      const local = dv.getUint32(p + 42, true);
+      const name = zipName(u.subarray(p + 46, p + 46 + nameLen), flags & 0x800);
+      if (local + 30 > u.length || dv.getUint32(local, true) !== 0x04034b50) throw new Error('Архив повреждён');
+      const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+      const csize = dv.getUint32(p + 20, true);
+      if (!name.endsWith('/')) {
+        out.push({ name, method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 24, true), csize, start, encrypted: !!(flags & 1) });
+      }
+      p += 46 + skip;
+    }
+    return out;
+  }
+
+  // Файлы картинок → герои тайтла: ранг — по папке (SSS/…/F, кириллица-двойник тоже), имя — по имени файла.
+  // Сначала имя как у кода героя (регистр, ё, пробелы), потом — без знаков, которых не бывает в именах файлов.
+  // Без папки ранга — по одному имени, если герой с таким именем в тайтле один. → [{ path, rank, name, code, why }]
+  // why: '' — найден; 'unknown' — нет такого; 'many' — несколько; 'dup' — второй файл того же героя; 'skip' — не картинка.
+  const IMPORT_RANKS = ['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F'];
+  const IMPORT_LOOK = { А: 'A', В: 'B', Е: 'E', С: 'C' };
+  const importRank = (s) => {
+    const r = String(s).trim().toUpperCase().replace(/[АВЕС]/g, (c) => IMPORT_LOOK[c]).replace(/[-\s]*(РАНГ|RANK)$/, '');
+    return IMPORT_RANKS.includes(r) ? r : '';
+  };
+  function cardImportMatch(paths, list) {
+    const loose = (s) => normName(s).replace(/[^\p{L}\p{N}]+/gu, '');
+    const index = (key) => {
+      const map = new Map();
+      list.forEach((h) => { const k = key(h); map.set(k, [...(map.get(k) || []), h]); });
+      return map;
+    };
+    const exact = index((h) => `${h.rank}|${normName(h.name)}`);
+    const rough = index((h) => `${h.rank}|${loose(h.name)}`);
+    const byName = index((h) => normName(h.name));
+    const byLoose = index((h) => loose(h.name));
+    const seen = new Set();
+    return paths.map((path) => {
+      const parts = String(path).normalize('NFC').split(/[\\/]+/).filter(Boolean);
+      const file = parts.pop() || '';
+      const m = /^(.+)\.(webp|jpe?g|png)$/i.exec(file);
+      if (!m || file.startsWith('._') || parts.includes('__MACOSX')) return { path, rank: '', name: file, code: '', why: 'skip' };
+      const name = m[1].trim();
+      const rank = parts.map(importRank).filter(Boolean).pop() || '';
+      let found = rank ? exact.get(`${rank}|${normName(name)}`) || rough.get(`${rank}|${loose(name)}`) || []
+        : byName.get(normName(name)) || byLoose.get(loose(name)) || [];
+      const one = found.length === 1 ? found[0] : null;
+      const code = one ? heroCode(one) : '';
+      const why = one ? (seen.has(code) ? 'dup' : '') : found.length ? 'many' : 'unknown';
+      if (one) seen.add(code);
+      return { path, rank: rank || (one ? one.rank : ''), name, code: why ? '' : code, why };
+    });
+  }
+
   return {
     CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, calEventSummary, cupSeasonPlayer,
+    TAG_ORDER, TAG_MANUAL, TAG_COLORS, TAG_COLOR_NAMES, TAG_INFO, TAG_TEXT_MAX, cleanCustomTag, isOneEmoji, tagMap, twinMain, twinsOf, playerTags, mainBadge, visitKey, DEVICE_KEY, deviceMark, PRIVACY_TEXT,
     bannerFor, bannersOf, bannerVersion, bannerHist, parseBannerHistCode, bannerHistCode, BHIST_MAX, createSound, squadPool, pickRuns, seededRate, createPickJob, skinOnlyStrong, leveledHero, cardLevels, stormDamage, stormTop, PICK,
     deriveHeroes, numberedHeroes, offTopHeroes, groupCacheKey, runsForGroup, hasEqualScores, offTopRow, collectGroupRows, groupError,
     packGroupResult, unpackGroupResult, cacheHash, heroId, heroCode, packCollection, unpackCollection, unpackSkinOnly, collectionCounts, codeOfId, planRename, renameImpact, renameMap, renameAllowed, renameLookup, renameText, renameDone, renameLocal, chunkText, hitsToKill, seasonNews,
     RECORD_EVENTS, RECORD_UNITS, recordEventInfo, detectRecordEvent,
+    PLAN_EVENTS, PLAN_RANKS, PLAN_STORM_RANKS, PLAN_FIRST_SEASON, planSeason, planSeasonOf, planSeasonShift, planLayout, planDates, planRangeText, planCell, planEmpty, planNormalize, planTitle, planKeyOf, planCheck, planFill, planEvents, planPostText, planParse,
     parseRecordLines, parseEventMessage, parsePlayerCell, periodEnd, recordLeaders, recordScore, recordPlayerKey, recordEventKey, playerRecords, cleanRecordName, sortRecordEvents,
     legendOwnerId, playerDirectory, playerProfile, hallOfFame, gameNickMap, playerMatches, resolvePlayerKey,
     AVATAR_FIG_NAMES, AVATAR_COLORS, AVATAR_FIG_COLORS, avatarCode, parseAvatarCode, avatarSeedCode, avatarPreset, PROFILE_DEFAULTS, profileMap, profileOf, parseBpos, bposFrameH, profileStartCode, parseProfileCode, parseTiles, FAV_MAX, parseFav, favString, favStartCode, parseFavCode, favOwned, favConfirm, favCards, heroNameParts, favCandidates, profileTiles, TILE_LABELS, TILE_CODES, TILE_MAX,
@@ -3068,6 +3684,6 @@
     CLASSES, RANKS, DEFAULTS, NO_TITLE, SKIN_BONUS, fight, duel, plainFight, formulaScore,
     createPairRates, seededDice, levelFactor, toBase, parseMessages, parseDetailed, catalogCounts,
     normName, sameName, titleDocId, planImport, removeDuplicates, matchSeason, skinVersion, seatOffTop, sharedPlaces,
-    sortTitles, planTitleMove, cleanCalcSettings, parseBackupFile,
+    sortTitles, planTitleMove, cleanCalcSettings, parseBackupFile, zipEntries, cardImportMatch,
   };
 });

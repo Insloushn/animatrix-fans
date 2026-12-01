@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Данные · AniMatrix Fans</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<!-- Политика данных мини-приложения (tickets/player-tags.md, п. 9): тот же текст, что «🔒 Данные» в меню «☰ Ещё» (E.PRIVACY_TEXT).
+     Ссылку на эту страницу владелец ставит в @BotFather. Тема — как на сайте: выбранная там (ani-theme), иначе — системная. -->
+<script>
+try { var t = localStorage.getItem('ani-theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* без хранилища — системная тема */ }
+</script>
+<style>
+:root { --bg: #f3f1f8; --panel: #ffffff; --line: #dcd7ea; --fg: #1d1830; --muted: #625c78; --accent: #7a33b8; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #15121f; --panel: #1f1b2e; --line: #363050; --fg: #f0edf8; --muted: #a8a2bd; --accent: #c592f2; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #15121f; --panel: #1f1b2e; --line: #363050; --fg: #f0edf8; --muted: #a8a2bd; --accent: #c592f2; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 "Golos Text", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-family: "Unbounded", "Segoe UI", system-ui, sans-serif; font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+.card h2 { font-size: 18px; margin: 0 0 8px; }
+.card p { margin: 0; }
+a { color: var(--accent); }
+.back { margin-top: 18px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AniMatrix Fans</h1>
+  <p class="sub">Неофициальный фанатский проект по боту AniMatrix</p>
+  <div class="card">
+    <h2>🔒 Данные</h2>
+    <p>Мини-приложение запоминает твой Telegram ID, дни заходов и технические данные входа (в зашифрованном виде). Это нужно, чтобы видеть, сколько нас, и честно вести конкурсы. Что ты смотришь, не записывается.</p>
+  </div>
+  <p class="back"><a href="https://t.me/AniMatrix_fansBot/Fans">← Открыть мини-приложение</a></p>
+</main>
+</body>
+</html>
