@@ -28,6 +28,15 @@
     'Гибрид': [0.10, 0.10],
   };
 
+  // Наборы правил боя по сезонам (tickets/battle-rules-v2.md): 1 — до «Зимний 2026/2027», 2 — с него.
+  // Сезон без поля rules считается по правилам 1.
+  const CURRENT_RULES = 2;
+  const seasonRules = (season) => (season ? (season.rules === 2 ? 2 : 1) : CURRENT_RULES);
+
+  // Цепочка преимуществ (правила 2): каждый класс бьёт следующего на 10 % сильнее.
+  const CHAIN_NEXT = { 'Дамагер': 'Саппорт', 'Саппорт': 'Гибрид', 'Гибрид': 'Танк', 'Танк': 'Дамагер' };
+  const chainBonus = (attacker, target, rules) => (rules >= 2 && !!CHAIN_NEXT[attacker.cls] && CHAIN_NEXT[attacker.cls] === target.cls ? 1.1 : 1);
+
   const randomDice = {
     chance: (_tag, p) => Math.random() < p,
     between: (_tag, a, b) => a + Math.random() * (b - a),
@@ -41,47 +50,59 @@
       hp: hero.hp,
       maxHp: hero.hp,
       moves: 0,
-      healFactor: 1,   // снижается, когда танк поглощает удар этого бойца
-      blockNext: false, // 10% БМ заблокировано на следующий удар
+      healFactor: 1,   // правила 1: снижается навсегда, когда танк поглощает удар этого бойца
+      healCut: false,  // правила 2: следующее лечение этого бойца ×0.3 (танк поглотил его удар)
+      blockNext: false, // правила 1: 10% БМ заблокировано на следующий удар
     };
   }
 
   function heal(f, percent) {
-    f.hp = Math.min(f.maxHp, f.hp + f.maxHp * percent * f.healFactor);
+    let factor = f.healFactor;
+    if (f.healCut) { factor = 0.3; f.healCut = false; }
+    f.hp = Math.min(f.maxHp, f.hp + f.maxHp * percent * factor);
   }
 
   // Поглощение цели. Срабатывает и на отражённый урон: в логе Рюк поглотил часть отражения.
-  function absorb(target, attacker, dmg, dice) {
+  function absorb(target, attacker, dmg, dice, rules) {
     if (target.cls === 'Танк' && dice.chance('absorb', 0.40)) {
-      attacker.healFactor = 0.7;
+      if (rules >= 2) attacker.healCut = true;
+      else attacker.healFactor = 0.7;
       return dmg * 0.7;
     }
     if (target.cls === 'Гибрид' && dice.chance('absorb', 0.30)) return dmg * 0.65;
     return dmg;
   }
 
-  // Один удар: уклонение, поглощение, урон и реакция цели.
+  // Один удар: уклонение, бонус цепочки, блок саппорта, поглощение, урон и реакция цели.
   // reactions = false для контрудара, чтобы ответы не шли по кругу.
-  function strike(attacker, target, raw, dice, reactions) {
+  function strike(attacker, target, raw, dice, reactions, rules) {
     const dodge = dice.between('dodgeValue', DODGE[target.cls][0], DODGE[target.cls][1]);
     if (dice.chance('dodge', dodge)) return false;
 
-    target.hp -= absorb(target, attacker, raw, dice);
+    // Правила 2: +10 % идёт и на контрудар, до поглощения (логи «Зимний 2026/2027»: 351.6к × 0.7 = 246к).
+    let dmg = raw * chainBonus(attacker, target, rules);
+    // Правила 2: саппорт блокирует 25 % этого же удара (и контрудара) и лечится на 8 % — сообщение идёт до урона.
+    if (rules >= 2 && target.cls === 'Саппорт' && dice.chance('supportHit', 0.25)) {
+      dmg *= 0.75;
+      heal(target, 0.08);
+    }
+
+    target.hp -= absorb(target, attacker, dmg, dice, rules);
     if (target.hp <= 0 || !reactions) return true;
 
     if (target.cls === 'Гибрид' && dice.chance('reflect', 0.20)) {
-      // Отражается 30% от урона до поглощения: 29к от удара 95.6к в логе Арахабаки.
-      attacker.hp -= absorb(attacker, target, raw * 0.3, dice);
+      // Отражается 30% от урона до поглощения: 29к от удара 95.6к в логе Арахабаки. Бонус цепочки на отражение не идёт.
+      attacker.hp -= absorb(attacker, target, dmg * 0.3, dice, rules);
     } else if (target.cls === 'Танк' && dice.chance('counter', 0.35)) {
-      strike(target, attacker, target.bm * 0.8, dice, false);
-    } else if (target.cls === 'Саппорт' && dice.chance('supportHit', 0.25)) {
+      strike(target, attacker, target.bm * 0.8, dice, false, rules);
+    } else if (rules < 2 && target.cls === 'Саппорт' && dice.chance('supportHit', 0.25)) {
       heal(target, 0.08);
       attacker.blockNext = true;
     }
     return true;
   }
 
-  function takeMove(a, d, dice) {
+  function takeMove(a, d, dice, rules) {
     a.moves += 1;
 
     // Лечение идёт перед ударом каждый второй свой ход: в логе Карл Фрица ход 3.
@@ -92,29 +113,32 @@
     let raw = a.bm;
     if (a.blockNext) { raw *= 0.9; a.blockNext = false; }
     if (a.cls === 'Дамагер' && dice.chance('crit', 0.35)) raw *= 2;
-    if (a.cls === 'Гибрид' && dice.chance('power', 0.20)) raw *= dice.between('powerValue', 1.6, 1.9);
+    if (a.cls === 'Гибрид' && dice.chance('power', rules >= 2 ? 0.25 : 0.20)) raw *= dice.between('powerValue', 1.6, 1.9);
 
-    const hit = strike(a, d, raw, dice, true);
+    const hit = strike(a, d, raw, dice, true, rules);
 
     // Повторный удар всегда от базовых 50% БМ, без крита: 1.3к при БМ 2.6к в логе Ифрита.
+    // Идёт после контрудара танка: лог 4 «Зимний 2026/2027».
     if (hit && a.hp > 0 && d.hp > 0 && a.cls === 'Дамагер' && dice.chance('repeat', 0.20)) {
-      strike(a, d, a.bm * 0.5, dice, true);
+      strike(a, d, a.bm * 0.5, dice, true, rules);
     }
   }
 
   // Возвращает 1, если победил первый герой, 0 — второй, 0.5 — ничья.
   // Первый герой — нападающий. onMove нужен тестам, чтобы сверять ЖВ после каждого хода.
+  // opts.rules — набор правил (1 или 2), по умолчанию текущий.
   function fight(heroA, heroB, opts) {
     const o = opts || {};
     const dice = o.dice || randomDice;
     const maxMoves = o.maxMoves || DEFAULTS.maxMoves;
+    const rules = o.rules || CURRENT_RULES;
     const a = makeFighter(heroA);
     const b = makeFighter(heroB);
 
     for (let move = 1; move <= maxMoves; move++) {
       const attacking = move % 2 === 1 ? a : b;
       const defending = move % 2 === 1 ? b : a;
-      takeMove(attacking, defending, dice);
+      takeMove(attacking, defending, dice, rules);
       if (o.onMove) o.onMove(move, a.hp, b.hp);
       if (a.hp <= 0 || b.hp <= 0) break;
     }
@@ -128,18 +152,20 @@
 
   // Бой без навыков: нет уклонений и срабатываний по шансу. Остаётся только лечение
   // саппорта каждый второй ход, оно гарантировано и берётся по среднему значению 10%.
+  // Бонус цепочки (правила 2) — не шанс, он остаётся.
   const plainDice = {
     chance: () => false,
     between: (tag, a, b) => (tag === 'heal' ? (a + b) / 2 : a),
   };
 
-  function plainFight(heroA, heroB, maxMoves) {
+  function plainFight(heroA, heroB, maxMoves, rules) {
     let hpA = heroA.hp;
     let hpB = heroB.hp;
     let moves = 0;
     const result = fight(heroA, heroB, {
       dice: plainDice,
       maxMoves,
+      rules,
       onMove(move, a, b) { moves = move; hpA = a; hpB = b; },
     });
     return { result, moves, hpA: Math.max(0, hpA), hpB: Math.max(0, hpB) };
@@ -176,12 +202,15 @@
 
   // Результат пары зависит только от её статов. Так у героев с теми же статами шанс не
   // меняется от сезона к сезону, и места сдвигаются из-за новых героев, а не из-за случайности.
+  // Ключ и зерно пары. У правил 1 ключ прежний: готовые расчёты прошлых сезонов остаются в силе.
+  const pairKey = (heroA, heroB, runs, maxMoves, rules) => `${heroA.cls}:${heroA.bm}:${heroA.hp}|${heroB.cls}:${heroB.bm}:${heroB.hp}|${runs}|${maxMoves}${rules === 1 ? '' : `|r${rules}`}`;
+
   function createPairRates() {
     const cache = new Map();
-    return (heroA, heroB, runs, maxMoves) => {
-      const key = `${heroA.cls}:${heroA.bm}:${heroA.hp}|${heroB.cls}:${heroB.bm}:${heroB.hp}|${runs}|${maxMoves}`;
+    return (heroA, heroB, runs, maxMoves, rules = CURRENT_RULES) => {
+      const key = pairKey(heroA, heroB, runs, maxMoves, rules);
       if (!cache.has(key)) {
-        cache.set(key, duel(heroA, heroB, runs, { maxMoves, dice: seededDice(hashString(key)) }));
+        cache.set(key, duel(heroA, heroB, runs, { maxMoves, rules, dice: seededDice(hashString(key)) }));
       }
       return cache.get(key);
     };
@@ -790,8 +819,9 @@
   const numberedHeroes = (group) => group.filter((h) => !h.event);
   const offTopHeroes = (group) => [...group.filter((h) => h.event), ...group.filter((h) => h.skin).map(skinVersion)];
 
-  function groupCacheKey(group, maxMoves, mode, runs) {
-    return [mode, runs, maxMoves,
+  // Правила 1 — прежний ключ (готовые расчёты в data.json и браузере), иначе в ключе есть r2.
+  function groupCacheKey(group, maxMoves, mode, runs, rules = CURRENT_RULES) {
+    return [mode, runs, maxMoves, ...(rules === 1 ? [] : [`r${rules}`]),
       group.map((h) => `${h.key}:${h.bm}:${h.hp}:${h.skin ? 1 : 0}:${h.event ? 1 : 0}`).sort().join('^')].join('#');
   }
 
@@ -1082,7 +1112,8 @@
   }
 
   // Сколько обычных ударов нужно, чтобы убить соперника.
-  const hitsToKill = (attacker, target) => Math.ceil(target.hp / attacker.bm);
+  // Сколько обычных ударов нужно на цель; с правилами 2 — с бонусом цепочки.
+  const hitsToKill = (attacker, target, rules = CURRENT_RULES) => Math.ceil(target.hp / (attacker.bm * chainBonus(attacker, target, rules)));
 
   // Что изменилось между сезонами. Новые тайтлы идут от самых сильных карт.
   function seasonNews(current, previous) {
@@ -1861,6 +1892,7 @@
   const NAV_GROUPS = [
     { id: 'home', icon: '🏠', label: 'Главная', menu: false, tabs: ['home'] },
     { id: 'heroes', icon: '🏆', label: 'Герои', menu: true, tabs: ['top', 'compare', 'battle', 'card', 'cards', 'news'] },
+    { id: 'amulets', icon: '🧿', label: 'Амулеты', menu: false, tabs: ['amulets'] },
     { id: 'contests', icon: '🎲', label: 'Конкурсы', menu: false, tabs: ['contests'] },
     { id: 'players', icon: '👥', label: 'Игроки', menu: true, tabs: ['players', 'ratings', 'records', 'stats'] },
     { id: 'more', icon: '☰', label: 'Ещё', menu: true, tabs: ['admin', 'events', 'antistress', 'heroes', 'seasons', 'add', 'export', 'rules'] },
@@ -2530,9 +2562,9 @@
 
   // Шанс A при нападении на B — те же ключ и зерно, что у createPairRates: при равном числе боёв числа совпадают с карточкой.
   // Без общего кэша: в F больше 300 тысяч пар.
-  function seededRate(a, b, runs, maxMoves) {
-    const key = `${a.cls}:${a.bm}:${a.hp}|${b.cls}:${b.bm}:${b.hp}|${runs}|${maxMoves}`;
-    return duel(a, b, runs, { maxMoves, dice: seededDice(hashString(key)) });
+  function seededRate(a, b, runs, maxMoves, rules = CURRENT_RULES) {
+    const key = pairKey(a, b, runs, maxMoves, rules);
+    return duel(a, b, runs, { maxMoves, rules, dice: seededDice(hashString(key)) });
   }
 
   const pickNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -2543,7 +2575,7 @@
   // opts.reuse — готовый круговой job того же размера (ранг без скинов): пары, где оба героя те же, берутся из него —
   // так «со скинами» на A–F (там 0–1 скин) почти не считается. opts.memo — Map точного прохода, общая для режимов.
   function createPickJob(candidates, rivals, opts) {
-    const o = { ...PICK, maxMoves: DEFAULTS.maxMoves, ...(opts || {}) };
+    const o = { ...PICK, maxMoves: DEFAULTS.maxMoves, rules: CURRENT_RULES, ...(opts || {}) };
     const runs = o.runs || pickRuns(rivals.length, o);
     const roundRobin = candidates === rivals;
     const n = candidates.length;
@@ -2552,10 +2584,10 @@
     const same = reuse ? candidates.map((h, k) => h === reuse.pool[k]) : null;
     const memo = o.memo || null;
     const rate = (a, b, r) => {
-      if (!memo) return seededRate(a, b, r, o.maxMoves);
-      const key = `${a.cls}:${a.bm}:${a.hp}|${b.cls}:${b.bm}:${b.hp}|${r}|${o.maxMoves}`;
+      if (!memo) return seededRate(a, b, r, o.maxMoves, o.rules);
+      const key = pairKey(a, b, r, o.maxMoves, o.rules);
       let x = memo.get(key);
-      if (x === undefined) { x = seededRate(a, b, r, o.maxMoves); memo.set(key, x); }
+      if (x === undefined) { x = seededRate(a, b, r, o.maxMoves, o.rules); memo.set(key, x); }
       return x;
     };
     const atk = new Float64Array(n);
@@ -2612,14 +2644,14 @@
           if (pickBase(c) !== pickBase(r)) {
             if (roundRobin) {
               const old = reuse && same[i] && same[j];
-              const x = old ? reuse.matrix[i * n + j] : seededRate(c, r, runs, o.maxMoves);
+              const x = old ? reuse.matrix[i * n + j] : seededRate(c, r, runs, o.maxMoves, o.rules);
               matrix[i * n + j] = x;
               atk[i] += x; atkN[i] += 1;
               def[j] += 1 - x; defN[j] += 1;
               work += old ? runs / 50 : runs;
             } else {
-              atk[i] += seededRate(c, r, runs, o.maxMoves); atkN[i] += 1;
-              def[i] += 1 - seededRate(r, c, runs, o.maxMoves); defN[i] += 1;
+              atk[i] += seededRate(c, r, runs, o.maxMoves, o.rules); atkN[i] += 1;
+              def[i] += 1 - seededRate(r, c, runs, o.maxMoves, o.rules); defN[i] += 1;
               work += 2 * runs;
             }
           }
@@ -2682,6 +2714,108 @@
       });
     });
     return out;
+  }
+
+  // ---------- Уровни игрока и «уровень соперников» (tickets/battle-rules-v2.md, план «Подбора») ----------
+
+  // Типичный уровень ранга по картам, которые видел бот: по каждому игроку и коду — старший известный уровень (≥ 1),
+  // q-й процентиль методом ближайшего ранга (sorted[ceil(q·n) − 1]). Ранга без данных — 1. Ранг кода — из heroes.
+  function rankLevels(cards, heroes, q = 0.75) {
+    const rankOf = new Map((heroes || []).map((h) => [heroCode(h), h.rank]));
+    const byRank = new Map(RANKS.map((r) => [r, []]));
+    const owners = cards && cards.owners && typeof cards.owners === 'object' ? cards.owners : {};
+    Object.keys(owners).forEach((id) => {
+      cardLevels(cards, id).forEach((x, code) => {
+        const rank = rankOf.get(code);
+        if (x.known && byRank.has(rank)) byRank.get(rank).push(x.level);
+      });
+    });
+    const out = {};
+    byRank.forEach((list, rank) => {
+      const sorted = list.sort((a, b) => a - b);
+      out[rank] = sorted.length ? sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] : 1;
+    });
+    return out;
+  }
+
+  const LEVEL_MAX = 99;
+  const cleanLevel = (v) => Math.max(1, Math.min(LEVEL_MAX, Math.floor(Number(v) || 1)));
+
+  // Уровни, введённые игроком, для облака Telegram: «код:уровень» через запятую, по коду.
+  const packLevels = (levels) => Object.keys(levels || {}).filter((c) => /^[0-9a-z]+$/.test(c) && Number(levels[c]) >= 1).sort()
+    .map((c) => `${c}:${cleanLevel(levels[c])}`).join(',');
+  function unpackLevels(text) {
+    const out = {};
+    String(text || '').split(',').forEach((part) => {
+      const m = part.trim().match(/^([0-9a-z]+):(\d{1,3})$/);
+      if (m && Number(m[2]) >= 1) out[m[1]] = cleanLevel(m[2]);
+    });
+    return out;
+  }
+  // Старое хранилище браузера (адрес героя → уровень) — в коды.
+  function levelsFromIds(old) {
+    const out = {};
+    Object.keys(old || {}).forEach((id) => {
+      const lv = cleanLevel(old[id]);
+      if (lv > 1) { const code = codeOfId(id); out[code] = Math.max(out[code] || 1, lv); }
+    });
+    return out;
+  }
+  // Переименования (tickets/rename-title.md): уровень переезжает к новому коду; оба есть — старший.
+  function renameLevels(levels, map) {
+    const next = {};
+    let changed = false;
+    Object.keys(levels || {}).forEach((code) => {
+      const to = hasOwn(map || {}, code) ? map[code] : code;
+      if (to !== code) changed = true;
+      next[to] = Math.max(next[to] || 1, cleanLevel(levels[code]));
+    });
+    return { levels: next, changed };
+  }
+
+  // Уровень своей карты: введённый игроком → из cards.json (бот видел) → 1.
+  function myHeroLevel(code, own, fromCards) {
+    if (own && Number(own[code]) >= 1) return { level: cleanLevel(own[code]), from: 'own' };
+    const known = fromCards && fromCards.get(code);
+    if (known && known.known) return { level: known.level, from: 'cards' };
+    return { level: 1, from: '' };
+  }
+
+  // Пустые поля не перекрывают умолчания createPickJob.
+  const pickOpts = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
+
+  // «⚔ Твой на сегодня»: свои герои ранга со своими уровнями против всех героев ранга на уровне соперников.
+  // pool — squadPool ранга (скин — версия skinVersion), base — герой по ключу (для статов без скина).
+  // level(h) и skin(h) — уровень и скин своей карты.
+  function todayPick(owned, pool, opts) {
+    const o = opts || {};
+    const byKey = new Map((o.heroes || pool).map((h) => [h.key, h]));
+    const base = (h) => byKey.get(h.baseKey || h.key) || h;
+    const rivals = pool.map((h) => leveledHero(base(h), o.oppLevel || 1, !!h.isSkin));
+    const cands = owned.map((h) => leveledHero(h, o.level ? o.level(h) : 1, o.skin ? !!o.skin(h) && !!h.skin : false));
+    const job = createPickJob(cands, rivals, pickOpts({ runs: o.runs, fineTop: o.fineTop || 3, memo: o.memo, maxMoves: o.maxMoves, rules: o.rules }));
+    job.oppLevel = o.oppLevel || 1;
+    return job;
+  }
+
+  // ⚔ без уровней (tickets/battle-rules-v2.md, «Нули в ⚔»): герой без уровня (ни введённого, ни из карт) — на ур. 1 против
+  // соперников типичного уровня, шанс 0 % — это не сила, а незнание. Лучший ⚔ — первый с известным уровнем; нет такого — null.
+  const todayBest = (rows, known) => (rows || []).find((r) => known(r.hero)) || null;
+  // «Где тебе проще»: только ранги, где у ⚔ есть герой с известным уровнем; от лёгкого к трудному.
+  const easyOrder = (items) => (items || []).filter((x) => x && x.known).sort((a, b) => b.wins - a.wins);
+
+  // «🧩 Дуэль» — три списка против одного соперника: 🌟 все герои на его уровне, 🎯 твои на его уровне, ⚔ твои со своими уровнями.
+  // Нет своих — 🎯 и ⚔ null. o.best — готовый 🌟 того же соперника (от твоих уровней он не зависит).
+  function duelPicks(heroes, owned, opp, opts) {
+    const o = opts || {};
+    const job = (list) => createPickJob(list, [opp], pickOpts({ maxMoves: o.maxMoves, rules: o.rules, runs: o.runs || 300, fineTop: o.fineTop || 5, fineRuns: o.fineRuns || 2000 }));
+    const at = (list, lv) => list.map((h) => leveledHero(h, lv(h), false));
+    const mine = owned || [];
+    return {
+      best: o.best || job(at(heroes, () => opp.level || 1)),
+      equal: mine.length ? job(at(mine, () => opp.level || 1)) : null,
+      today: mine.length ? job(mine.map((h) => leveledHero(h, o.level ? o.level(h) : 1, o.skin ? !!o.skin(h) && !!h.skin : false))) : null,
+    };
   }
 
   // Героический Штурм: навыки не работают, удар — БМ × 70–100 % (со слов владельца, 2026-11-09).
@@ -3666,10 +3800,247 @@
     });
   }
 
+
+  // ---------- 🧿 Амулеты (tickets/amulets.md; таблица и тир-лист владельца — claude/systems/game-bot.md, «Амулеты») ----------
+  // Числа — для 1 уровня. amulets.json пишет бот из админ-панели; без файла (claude.ai, бот ещё не записал) — эти 17.
+  const AMULET_SEED = [
+    { id: 'suchonok', name: 'Сучонок', emoji: '🪬', release: 1, bm: 300000, hp: 475000, cost: 277 },
+    { id: 'dizantera', name: 'Дизантэра', emoji: '🎖️', release: 2, bm: 900000, hp: 1425000, cost: 880 },
+    { id: 'klyk', name: 'Клык', emoji: '🦷', release: 3, bm: 400000, hp: 400000, cost: 370 },
+    { id: 'pele', name: 'Пеле', emoji: '🌋', release: 4, bm: 2600000, hp: 4100000, cost: 2640 },
+    { id: 'bezzubka', name: 'Беззубка', emoji: '🐲', release: 5, bm: 650000, hp: 950000, cost: 554 },
+    { id: 'pozarezets', name: 'Позарезец', emoji: '🔪', release: 6, bm: 2300000, hp: 3700000, cost: 2350 },
+    { id: 'paratruper', name: 'Паратрупер', emoji: '📟', release: 7, bm: 2800000, hp: 4500000, cost: 2940 },
+    { id: 'hongildon', name: 'Хонгильдон', emoji: '🏯', release: 8, bm: 1900000, hp: 3050000, cost: 1911 },
+    { id: 'violet', name: 'Вайолет', emoji: '💜', release: 9, bm: 4300000, hp: 6925000, cost: 4945 },
+    { id: 'pulya', name: 'Пуля Огнестрела', emoji: '🔫', release: 10, bm: 4600000, hp: 7300000, cost: 5292 },
+    { id: 'gofu', name: 'Гофу', emoji: '🎐', release: 11, bm: 550000, hp: 1000000, cost: 550 },
+    { id: 'magatama', name: 'Магатама', emoji: '🦐', release: 12, bm: 2400000, hp: 3100000, cost: 2100 },
+    { id: 'omamori', name: 'Омамори', emoji: '🧧', release: 13, bm: 4100000, hp: 8300000, cost: 3750 },
+    { id: 'drel', name: 'Ядро-Дрель', emoji: '🌀', release: 14, bm: 4100000, hp: 5825000, cost: 4400 },
+    { id: 'ochki', name: 'Очки-Бумеранги', emoji: '🕶️', release: 15, bm: 580000, hp: 1300000, cost: 700 },
+    { id: 'semya', name: 'Семя Теней', emoji: '🖤', release: 16, bm: 4500000, hp: 7200000, cost: 4900 },
+    { id: 'diablos', name: 'Ядро Диаблоса', emoji: '🩸', release: 17, bm: 550000, hp: 900000, cost: 500 },
+  ];
+  // Магазин бота: 3 амулета на сезон; последний в списке — «сейчас». Уровень с кнопки магазина хранится, на сайте не показывается.
+  const AMULET_SHOP_SEED = [
+    { season: 'Лето 2026', items: [{ id: 'magatama', level: 0 }, { id: 'omamori', level: 0 }, { id: 'gofu', level: 0 }] },
+    { season: 'Осень 2026', items: [{ id: 'pulya', level: 7 }, { id: 'drel', level: 7 }, { id: 'ochki', level: 7 }] },
+    { season: 'Зима 2026/2027', items: [{ id: 'violet', level: 5 }, { id: 'semya', level: 7 }, { id: 'diablos', level: 8 }] },
+  ];
+  // Тиры владельца (цвет ряда — как на его картинке); порог — БМ за 1 Крио на 1 уровне, «Помойка» — всё ниже.
+  const AMULET_TIERS = [
+    { id: 'imba', label: 'Имба', color: '#e5484d' },
+    { id: 'krut', label: 'Круто', color: '#f2891d' },
+    { id: 'norm', label: 'Нормально', color: '#f5c518' },
+    { id: 'soydet', label: 'Сойдёт', color: '#9bd13f' },
+    { id: 'trash', label: 'Помойка', color: '#3aa856' },
+  ];
+  const AMULET_THRESHOLDS = { imba: 1090, krut: 1000, norm: 950, soydet: 900 };
+  // Цвет кружка — стоимость покупки в 🧊 Крио (легенда владельца; «Очень дорогие» — решение владельца 2026-12-02).
+  const AMULET_COST_COLORS = [
+    { id: 'red', dot: '🔴', label: 'Очень дорогие', note: 'от 4.5к', min: 4500, color: '#e5484d' },
+    { id: 'orange', dot: '🟠', label: 'Дорогие', note: '2.5–4.5к', min: 2500, color: '#f2891d' },
+    { id: 'yellow', dot: '🟡', label: 'Средние', note: '1–2.5к', min: 1000, color: '#f5c518' },
+    { id: 'green', dot: '🟢', label: 'Дешёвые', note: 'до 1к — новичок может купить при старте игры', min: 0, color: '#3aa856' },
+  ];
+  const AMULET_MAX_LEVEL = 10;
+  const AMULET_STAT_UP = 1.1;   // БМ и ЖВ за уровень
+  const AMULET_COST_UP = 1.5;   // цена улучшения за уровень
+  const AMULET_MARKET = [1.1, 1.3]; // Чёрный рынок: +10–30 % к цене; выгода — по худшему случаю
+  const AMULET_ID_RE = /^[a-z0-9-]{2,24}$/;
+
+  const amuletCostColor = (cost) => AMULET_COST_COLORS.find((c) => Number(cost) >= c.min) || AMULET_COST_COLORS[AMULET_COST_COLORS.length - 1];
+  const amuletRatio = (a, key = 'bm') => (a && a.cost > 0 ? a[key] / a.cost : 0);
+  const round1 = (x) => Math.round(x * 10) / 10;
+  // Тир: ручной, если задан; иначе — по БМ/Крио и порогам.
+  function amuletTier(a, thresholds = AMULET_THRESHOLDS) {
+    if (a && a.tier && AMULET_TIERS.some((t) => t.id === a.tier)) return a.tier;
+    const r = amuletRatio(a);
+    const t = { ...AMULET_THRESHOLDS, ...(thresholds || {}) };
+    if (r >= t.imba) return 'imba';
+    if (r >= t.krut) return 'krut';
+    if (r >= t.norm) return 'norm';
+    if (r >= t.soydet) return 'soydet';
+    return 'trash';
+  }
+  const amuletTierInfo = (id) => AMULET_TIERS.find((t) => t.id === id) || AMULET_TIERS[AMULET_TIERS.length - 1];
+
+  // Файл → проверенные данные. Плохие записи отбрасываются; пустой или битый файл — начальные 17.
+  function amuletData(raw) {
+    const src = raw && typeof raw === 'object' && Array.isArray(raw.amulets) ? raw : null;
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : NaN);
+    const seen = new Set();
+    const amulets = (src ? src.amulets : AMULET_SEED).map((a) => {
+      if (!a || typeof a !== 'object') return null;
+      const x = {
+        id: String(a.id || ''), name: String(a.name || '').trim().slice(0, 40), emoji: String(a.emoji || '').trim().slice(0, 16),
+        release: num(a.release), bm: num(a.bm), hp: num(a.hp), cost: num(a.cost),
+        tier: AMULET_TIERS.some((t) => t.id === a.tier) ? a.tier : null,
+      };
+      if (!AMULET_ID_RE.test(x.id) || seen.has(x.id) || !x.name || !(x.cost > 0) || [x.release, x.bm, x.hp].some(Number.isNaN)) return null;
+      seen.add(x.id);
+      return x;
+    }).filter(Boolean);
+    if (!amulets.length) return amuletData(null);
+    const t = src && src.thresholds && typeof src.thresholds === 'object' ? src.thresholds : {};
+    const thresholds = {};
+    Object.keys(AMULET_THRESHOLDS).forEach((k) => { const v = Number(t[k]); thresholds[k] = Number.isFinite(v) && v > 0 ? v : AMULET_THRESHOLDS[k]; });
+    const shopSrc = src ? (Array.isArray(src.shop) ? src.shop : []) : AMULET_SHOP_SEED;
+    const shop = shopSrc.map((s) => {
+      if (!s || typeof s !== 'object') return null;
+      const season = String(s.season || '').trim().slice(0, 40);
+      const items = (Array.isArray(s.items) ? s.items : []).map((i) => ({ id: String((i && i.id) || ''), level: Math.max(0, Math.min(AMULET_MAX_LEVEL, num(i && i.level) || 0)) }))
+        .filter((i) => seen.has(i.id)).slice(0, 6);
+      return season && items.length ? { season, items } : null;
+    }).filter(Boolean);
+    return { amulets, thresholds, shop, savedAt: (src && src.savedAt) || null };
+  }
+
+  // Строки таблицы: тир, цвет, цена/качество (с 1 знаком — как показывает сайт).
+  function amuletRows(data) {
+    return data.amulets.map((a) => ({
+      ...a, tierId: amuletTier(a, data.thresholds), autoTier: !a.tier, color: amuletCostColor(a.cost).id,
+      bmPer: round1(amuletRatio(a, 'bm')), hpPer: round1(amuletRatio(a, 'hp')),
+    }));
+  }
+  // Тир-лист: ряды по порядку тиров, внутри — по БМ/Крио (лучшие слева).
+  function amuletTierList(data) {
+    const rows = amuletRows(data);
+    return AMULET_TIERS.map((t) => ({ ...t, items: rows.filter((r) => r.tierId === t.id).sort((a, b) => amuletRatio(b) - amuletRatio(a) || a.release - b.release) }));
+  }
+  const AMULET_SORTS = ['release', 'bm', 'hp', 'cost', 'bmPer', 'hpPer'];
+  function amuletSort(rows, key = 'release', dir = 0) {
+    const k = AMULET_SORTS.includes(key) ? key : 'release';
+    const d = dir || (k === 'release' || k === 'cost' ? 1 : -1);
+    return rows.slice().sort((a, b) => (a[k] - b[k]) * d || a.release - b.release);
+  }
+
+  // Уровни 1–10. Статы ×1.1 за уровень с отбрасыванием дробной части на каждом шаге (так совпадает с игрой: Дизантэра ур. 9 —
+  // 1 929 228 БМ); цена шага до ур. L — цена покупки × 1.5^(L−1), округлённо (игра расходится на единицы — game-bot.md).
+  function amuletLevels(a) {
+    const out = [];
+    let bm = a.bm;
+    let hp = a.hp;
+    let total = 0;
+    for (let L = 1; L <= AMULET_MAX_LEVEL; L += 1) {
+      if (L > 1) { bm = Math.floor(bm * AMULET_STAT_UP); hp = Math.floor(hp * AMULET_STAT_UP); }
+      const step = Math.round(a.cost * AMULET_COST_UP ** (L - 1));
+      total += step;
+      const prev = out[L - 2];
+      const dBm = prev ? bm - prev.bm : bm;
+      const dHp = prev ? hp - prev.hp : hp;
+      out.push({ level: L, bm, hp, step, total, dBm, dHp, bmPerKrio: round1(dBm / step), hpPerKrio: round1(dHp / step) });
+    }
+    return out;
+  }
+
+  // «Мои амулеты» ↔ строка для облака Telegram: «id:уровень,id:уровень» (только те, что есть).
+  function packAmulets(owned) {
+    return Object.keys(owned || {}).filter((id) => AMULET_ID_RE.test(id) && owned[id] >= 1).sort()
+      .map((id) => `${id}:${Math.min(AMULET_MAX_LEVEL, Math.max(1, Math.round(owned[id])))}`).join(',');
+  }
+  function unpackAmulets(text) {
+    const out = {};
+    String(text || '').split(',').forEach((part) => {
+      const m = /^([a-z0-9-]{2,24}):(\d{1,2})$/.exec(part.trim());
+      if (m && +m[2] >= 1) out[m[1]] = Math.min(AMULET_MAX_LEVEL, +m[2]);
+    });
+    return out;
+  }
+  // Что дают свои амулеты: сумма БМ и ЖВ на их уровнях.
+  function amuletTotals(data, owned) {
+    let bm = 0;
+    let hp = 0;
+    let count = 0;
+    data.amulets.forEach((a) => {
+      const L = owned && owned[a.id];
+      if (!L) return;
+      const lv = amuletLevels(a)[Math.min(AMULET_MAX_LEVEL, L) - 1];
+      bm += lv.bm; hp += lv.hp; count += 1;
+    });
+    return { bm, hp, count };
+  }
+
+  const amuletShopNow = (data) => (data.shop.length ? data.shop[data.shop.length - 1] : null);
+  // Набор магазина: тиры по порядку, средняя БМ/Крио; лучший и худший из сезонов (сезонов меньше двух — без меток).
+  function amuletShopSets(data) {
+    const byId = new Map(data.amulets.map((a) => [a.id, a]));
+    const sets = data.shop.map((s) => {
+      const items = s.items.map((i) => byId.get(i.id)).filter(Boolean).map((a) => ({ ...a, tierId: amuletTier(a, data.thresholds), color: amuletCostColor(a.cost).id }));
+      const avg = items.length ? round1(items.reduce((sum, a) => sum + amuletRatio(a), 0) / items.length) : 0;
+      return { season: s.season, items, avg, tiers: items.map((a) => amuletTierInfo(a.tierId).label).join(' · ') };
+    });
+    if (sets.length > 1) {
+      const best = sets.reduce((x, y) => (y.avg > x.avg ? y : x));
+      const worst = sets.reduce((x, y) => (y.avg < x.avg ? y : x));
+      if (best !== worst) { best.best = true; worst.worst = true; }
+    }
+    return sets;
+  }
+
+  // Совет «куда вложить Крио». owned — { id: уровень }; shop — id из «Сейчас в магазине» (обычная цена), остальные — Чёрный рынок
+  // (цена ×1.1–1.3, считаем ×1.3). by — 'bm' | 'hp'. Режимы: budget — шаги, пока хватает; goal — до прибавки goal; иначе — limit шагов.
+  // Жадно по приросту за 1 Крио: у каждого амулета прирост за Крио с уровнем только падает, поэтому порядок шагов честный;
+  // для цели последний шаг — самый дешёвый из закрывающих (путь близок к самому дешёвому, но не перебор всех вариантов).
+  function amuletAdvice(data, { owned = {}, shop = [], by = 'bm', budget = 0, goal = 0, limit = 3 } = {}) {
+    const key = by === 'hp' ? 'hp' : 'bm';
+    const dKey = key === 'hp' ? 'dHp' : 'dBm';
+    const inShop = new Set(shop);
+    const levels = new Map(data.amulets.map((a) => [a.id, amuletLevels(a)]));
+    const at = {};
+    data.amulets.forEach((a) => { at[a.id] = Math.min(AMULET_MAX_LEVEL, Math.max(0, Math.round(Number(owned[a.id]) || 0))); });
+    const nextOf = (a) => {
+      const L = at[a.id];
+      if (L >= AMULET_MAX_LEVEL) return null;
+      const lv = levels.get(a.id)[L];
+      if (L > 0) return { kind: 'up', a, to: L + 1, cost: lv.step, costMax: lv.step, dBm: lv.dBm, dHp: lv.dHp };
+      const market = !inShop.has(a.id);
+      const costMin = market ? Math.round(a.cost * AMULET_MARKET[0]) : a.cost;
+      const costMax = market ? Math.round(a.cost * AMULET_MARKET[1]) : a.cost;
+      return { kind: 'buy', a, to: 1, market, cost: costMax, costMin, costMax, dBm: lv.dBm, dHp: lv.dHp };
+    };
+    const steps = [];
+    let left = budget > 0 ? budget : Infinity;
+    let gained = 0;
+    const bmSum = { bm: 0, hp: 0, cost: 0 };
+    for (let guard = 0; guard < data.amulets.length * AMULET_MAX_LEVEL; guard += 1) {
+      if (!budget && !goal && steps.length >= limit) break;
+      if (goal && gained >= goal) break;
+      const cand = data.amulets.map(nextOf).filter((s) => s && s.cost <= left && s[dKey] > 0);
+      if (!cand.length) break;
+      cand.sort((x, y) => y[dKey] / y.cost - x[dKey] / x.cost || x.cost - y.cost);
+      // Цель закрывается одним шагом не дороже лучшего по выгоде — берём самый дешёвый такой шаг, а не крупную покупку.
+      const closing = goal ? cand.filter((c) => gained + c[dKey] >= goal).sort((x, y) => x.cost - y.cost)[0] : null;
+      const s = closing && closing.cost <= cand[0].cost ? closing : cand[0];
+      at[s.a.id] = s.to;
+      left -= s.cost;
+      gained += s[dKey];
+      bmSum.bm += s.dBm; bmSum.hp += s.dHp; bmSum.cost += s.cost;
+      steps.push({ kind: s.kind, id: s.a.id, name: s.a.name, emoji: s.a.emoji, to: s.to, market: !!s.market, cost: s.cost, costMin: s.costMin || s.cost, costMax: s.costMax || s.cost, dBm: s.dBm, dHp: s.dHp, per: round1(s[dKey] / s.cost) });
+    }
+    return { by: key, steps, total: bmSum, reached: goal ? gained >= goal : null, left: budget > 0 ? left : null };
+  }
+
+  // Текст для поста в Telegram: тир-лист списком и таблица по порядку выхода (как пост владельца).
+  function amuletPostText(data) {
+    const ru = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const dot = (a) => amuletCostColor(a.cost).dot;
+    const lines = ['🧿 Тир-лист амулетов (по цене/качеству 💥 БМ)', ''];
+    amuletTierList(data).forEach((t) => { if (t.items.length) lines.push(`${t.label}: ${t.items.map((a) => `${dot(a)}${a.emoji} ${a.name}`).join(', ')}`); });
+    lines.push('', `Цвет — стоимость: ${AMULET_COST_COLORS.map((c) => `${c.dot} ${c.label.toLowerCase()} — ${c.note.replace(/ — .*/, '')}`).join(', ')} 🧊 Крио.`, '');
+    lines.push('📜 По порядку выпуска:');
+    amuletSort(amuletRows(data), 'release').forEach((a) => {
+      lines.push(`${a.release}. ${a.emoji} ${a.name} — 💥 ${ru(a.bm)} · ❤️ ${ru(a.hp)} · 🧊 ${ru(a.cost)} · 💥/🧊 ${a.bmPer.toFixed(1)} · ❤️/🧊 ${a.hpPer.toFixed(1)}`);
+    });
+    lines.push('', 'Числа — для первого уровня амулетов, прогрессия для всех амулетов одинаковая.');
+    return lines.join('\n');
+  }
+
   return {
     CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, calEventSummary, cupSeasonPlayer,
     TAG_ORDER, TAG_MANUAL, TAG_COLORS, TAG_COLOR_NAMES, TAG_INFO, TAG_TEXT_MAX, cleanCustomTag, isOneEmoji, tagMap, twinMain, twinsOf, playerTags, mainBadge, visitKey, DEVICE_KEY, deviceMark, PRIVACY_TEXT,
-    bannerFor, bannersOf, bannerVersion, bannerHist, parseBannerHistCode, bannerHistCode, BHIST_MAX, createSound, squadPool, pickRuns, seededRate, createPickJob, skinOnlyStrong, leveledHero, cardLevels, stormDamage, stormTop, PICK,
+    bannerFor, bannersOf, bannerVersion, bannerHist, parseBannerHistCode, bannerHistCode, BHIST_MAX, createSound, squadPool, pickRuns, seededRate, createPickJob, skinOnlyStrong, leveledHero, cardLevels, rankLevels, LEVEL_MAX, cleanLevel, packLevels, unpackLevels, levelsFromIds, renameLevels, myHeroLevel, todayPick, duelPicks, todayBest, easyOrder, stormDamage, stormTop, PICK,
     deriveHeroes, numberedHeroes, offTopHeroes, groupCacheKey, runsForGroup, hasEqualScores, offTopRow, collectGroupRows, groupError,
     packGroupResult, unpackGroupResult, cacheHash, heroId, heroCode, packCollection, unpackCollection, unpackSkinOnly, collectionCounts, codeOfId, planRename, renameImpact, renameMap, renameAllowed, renameLookup, renameText, renameDone, renameLocal, chunkText, hitsToKill, seasonNews,
     RECORD_EVENTS, RECORD_UNITS, recordEventInfo, detectRecordEvent,
@@ -3681,9 +4052,10 @@
     NAV_GROUPS, navGroups, navGroupOf, homeFeed, feedTime, plural, cardCounts, cardCatalog, artHunt, artQuery, ratings, cardCredits,
     STAT_TIERS, statsFor, statsSections, statsNote, sectionCaption, statsTableHtml, statsHtml, statsText,
     CLASS_ICONS, SKIN_MARK, EVENT_MARK, exportTitle, exportCaption, exportCells, exportMessages, exportHtml, exportArticles, exportNote, limitPlaces,
-    CLASSES, RANKS, DEFAULTS, NO_TITLE, SKIN_BONUS, fight, duel, plainFight, formulaScore,
+    CLASSES, RANKS, DEFAULTS, NO_TITLE, SKIN_BONUS, CURRENT_RULES, CHAIN_NEXT, seasonRules, chainBonus, fight, duel, plainFight, formulaScore,
     createPairRates, seededDice, levelFactor, toBase, parseMessages, parseDetailed, catalogCounts,
     normName, sameName, titleDocId, planImport, removeDuplicates, matchSeason, skinVersion, seatOffTop, sharedPlaces,
     sortTitles, planTitleMove, cleanCalcSettings, parseBackupFile, zipEntries, cardImportMatch,
+    AMULET_SEED, AMULET_SHOP_SEED, AMULET_TIERS, AMULET_THRESHOLDS, AMULET_COST_COLORS, AMULET_MAX_LEVEL, AMULET_MARKET, AMULET_SORTS, AMULET_ID_RE, amuletCostColor, amuletRatio, amuletTier, amuletTierInfo, amuletData, amuletRows, amuletTierList, amuletSort, amuletLevels, packAmulets, unpackAmulets, amuletTotals, amuletShopNow, amuletShopSets, amuletAdvice, amuletPostText,
   };
 });

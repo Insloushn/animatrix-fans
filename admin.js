@@ -8,7 +8,8 @@
     ['summary', '📋 Сводка'], ['calendar', '📅 Календарь'], ['planner', '📅 Расписание сезона'], ['season', '🏆 Сезон'], ['contest', '🎲 Конкурс'],
     ['cards', '🃏 Карты'], ['twins', '🔗 Твинки?'], ['records', '🥇 Рекорды'], ['visits', '👁 Посещения'], ['log', '🧾 Журнал'],
   ];
-  const LOAD = { summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
+  SUBS.splice(SUBS.findIndex(([id]) => id === 'cards'), 0, ['amulets', '🧿 Амулеты']); // tickets/amulets.md
+  const LOAD = { amulets: 'amulets', summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
   const st = {
     sub: 'summary', data: {}, loading: '', error: '', expired: '', msg: null,
     form: null,          // календарь: { id, f: { title, start, end, time, every, ours, text }, preview, error }
@@ -19,6 +20,7 @@
     photos: {},          // id предложения → blob: URL новой картинки
     plan: { season: '', plan: null, base: null, variant: 0, saving: false, dirty: false, saveError: '', timer: 0, post: false, importText: '' }, // «📅 Расписание сезона»
     imp: { title: '', items: [], sources: [], replace: false, reading: false, error: '', done: 0, total: 0, result: null }, // «📦 Картинки тайтла»
+    amul: { form: null, tiers: null, shop: null, post: false }, // «🧿 Амулеты»: форма амулета, пороги и магазин в правке, текст для Telegram
     busy: false, poll: 0, previewTimer: 0,
   };
 
@@ -68,6 +70,7 @@
       if (st.sheet && st.sheet.kind === 'tags' && res.twins) st.sheet.data = res;
       if (res.pairs) st.data.twins = { pairs: res.pairs };
       if (res.planner) setPlanner(res.planner);
+      if (res.rows && res.amulets) st.data.amulets = res;
       if (res.ok && after) after(res);
       if (res.ok) freshSite(); // сайт — следом за ботом
     } catch (e) {
@@ -701,10 +704,55 @@
       </article>`;
   }
 
+  // ---------- 🧿 Амулеты (tickets/amulets.md) ----------
+  const AM_FIELDS = [['name', 'Название', 'text', 'Ядро Диаблоса'], ['emoji', 'Эмодзи', 'text', '🩸'], ['release', '№ выхода', 'number', '18'], ['bm', '💥 БМ (1 ур.)', 'number', '550000'], ['hp', '❤️ ЖВ (1 ур.)', 'number', '900000'], ['cost', '🧊 Крио', 'number', '500']];
+  const amEmpty = (d) => ({ id: '', name: '', emoji: '', release: String(Math.max(0, ...d.amulets.map((a) => a.release)) + 1), bm: '', hp: '', cost: '', tier: 'auto' });
+  function amuletForm(d) {
+    const f = st.amul.form;
+    const preview = Number(f.cost) > 0 && Number(f.bm) >= 0 ? E.amuletTierInfo(E.amuletTier({ bm: Number(f.bm), cost: Number(f.cost), tier: f.tier === 'auto' ? null : f.tier }, d.thresholds)).label : '';
+    return `<article class="card adm-form" id="admAmForm"><h2>${f.id ? `✏️ ${h(f.emoji)} ${h(f.name)}` : '+ Амулет'}</h2>
+      <div class="row">${AM_FIELDS.map(([k, label, type, ph]) => `<label class="field">${label}<input ${type === 'number' ? 'type="number" min="0" inputmode="numeric"' : `maxlength="${k === 'emoji' ? 16 : 40}"`} data-adm-am="${k}" value="${h(f[k])}" placeholder="${h(ph)}"></label>`).join('')}
+        <label class="field">Тир<select data-adm-am="tier"><option value="auto"${f.tier === 'auto' ? ' selected' : ''}>авто (по БМ/Крио)</option>${E.AMULET_TIERS.map((t) => `<option value="${t.id}" ${f.tier === t.id ? 'selected' : ''}>${h(t.label)}</option>`).join('')}</select></label></div>
+      <p class="small muted" id="admAmPreview">${preview ? `Тир будет: <b>${h(preview)}</b>${f.tier === 'auto' ? ` (${(Number(f.bm) / Number(f.cost)).toFixed(1)} БМ за 1 Крио)` : ' — вручную'}` : 'Тир посчитается по БМ и цене.'}</p>
+      ${msgHtml('amform')}
+      <div class="actions"><button class="btn" data-adm-do="am_save"${busy()}>Сохранить</button><button class="btn ghost" data-adm-do="am_close">Закрыть</button></div></article>`;
+  }
+  function amuletShopEdit(d) {
+    const list = st.amul.shop;
+    const opts = (id) => `<option value="">—</option>${d.amulets.map((a) => `<option value="${h(a.id)}" ${a.id === id ? 'selected' : ''}>${h(a.emoji)} ${h(a.name)}</option>`).join('')}`;
+    return `<article class="card adm-form"><h2>🛒 Магазин по сезонам</h2><p class="small muted">Последний сезон — «Сейчас в магазине». Уровень с кнопки магазина (0 — не знаю) хранится, на сайте не показывается.</p>
+      ${list.map((s, i) => `<div class="adm-am-season"><label class="field">Сезон<input data-adm-shop="${i},season" value="${h(s.season)}" maxlength="40" placeholder="Весна 2027"></label>
+        ${[0, 1, 2].map((j) => `<span class="adm-am-pick"><select data-adm-shop="${i},id,${j}" aria-label="Амулет ${j + 1}">${opts((s.items[j] || {}).id)}</select><input type="number" min="0" max="10" data-adm-shop="${i},level,${j}" value="${h((s.items[j] || {}).level || 0)}" aria-label="Уровень ${j + 1}"></span>`).join('')}
+        <button class="btn ghost mini" data-adm-do="am_shop_del" data-i="${i}" aria-label="Убрать сезон">🗑</button></div>`).join('')}
+      ${msgHtml('amshop')}
+      <div class="actions"><button class="btn ghost" data-adm-do="am_shop_add">+ Сезон</button><button class="btn" data-adm-do="am_shop_save"${busy()}>Сохранить магазин</button><button class="btn ghost" data-adm-do="am_shop_close">Закрыть</button></div></article>`;
+  }
+  function amuletsHtml() {
+    const d = st.data.amulets;
+    if (!d) return '';
+    const rows = E.amuletSort(d.rows, 'release');
+    const t = st.amul.tiers || d.thresholds;
+    const now = d.shop.length ? d.shop[d.shop.length - 1] : null;
+    const byId = new Map(d.amulets.map((a) => [a.id, a]));
+    return `${st.amul.form ? amuletForm(d) : '<div class="actions"><button class="btn" data-adm-do="am_new">+ Амулет</button><button class="btn ghost" data-adm-do="am_post">📋 Скопировать для Telegram</button></div>'}
+      ${msgHtml('amulets')}
+      ${st.amul.post ? `<article class="card"><h2>Текст для поста</h2><textarea id="admAmPost" readonly class="adm-plan-post">${h(d.post)}</textarea>${msgHtml('ampost')}
+        <div class="actions"><button class="btn" data-adm-do="am_copy">Скопировать</button><button class="btn ghost" data-adm-do="am_post">Закрыть</button></div></article>` : ''}
+      <article class="card"><h2>Амулеты · ${rows.length}</h2><ul class="adm-list">${rows.map((a) => `<li><span><b>${a.release}. ${h(a.emoji)} ${h(a.name)}</b><span class="small muted"> · 💥 ${fmt(a.bm)} · ❤️ ${fmt(a.hp)} · 🧊 ${fmt(a.cost)} · ${a.bmPer.toFixed(1)} БМ/🧊 · ${h(E.amuletTierInfo(a.tierId).label)}${a.autoTier ? '' : ' (вручную)'}</span></span>
+        <span class="actions"><button class="btn ghost mini" data-adm-do="am_edit" data-id="${h(a.id)}" aria-label="Править">✏️</button><button class="btn ghost mini" data-adm-do="am_del" data-id="${h(a.id)}" aria-label="Удалить" ${busy()}>🗑</button></span></li>`).join('')}</ul></article>
+      <article class="card adm-form"><h2>Пороги тиров</h2><p class="small muted">Сколько 💥 БМ даёт 1 Крио на 1 уровне; ниже «Сойдёт» — «Помойка». Ручной тир у амулета важнее.</p>
+        <div class="row">${E.AMULET_TIERS.slice(0, 4).map((x) => `<label class="field">${h(x.label)} от<input type="number" min="1" step="1" data-adm-amt="${x.id}" value="${h(t[x.id])}"></label>`).join('')}</div>
+        ${msgHtml('amtiers')}
+        <div class="actions"><button class="btn" data-adm-do="am_tiers"${busy()}>Сохранить пороги</button>${st.amul.tiers ? '<button class="btn ghost" data-adm-do="am_tiers_reset">Как было</button>' : ''}</div></article>
+      ${st.amul.shop ? amuletShopEdit(d) : `<article class="card"><h2>🛒 Сейчас в магазине${now ? ` · ${h(now.season)}` : ''}</h2>${now ? `<p>${now.items.map((i) => { const a = byId.get(i.id); return a ? `${h(a.emoji)} ${h(a.name)}${i.level ? ` <span class="small muted">(${i.level} ур.)</span>` : ''}` : ''; }).join(' · ')}</p>` : '<p class="empty">Пусто.</p>'}
+        <p class="small muted">Сезонов в истории: ${d.shop.length}.</p><div class="actions"><button class="btn ghost" data-adm-do="am_shop_edit">Править магазин</button></div></article>`}
+      <p class="small muted">На сайте изменения — сразу. У игроков удалённый амулет пропадает из «Моих амулетов».</p>`;
+  }
+
   function logHtml() {
     const d = st.data.log;
     if (!d) return '';
-    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь' };
+    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь', amulet_save: '🧿 Амулет', amulet_del: '🗑 Амулет', amulet_tiers: '🧿 Пороги тиров', amulet_shop: '🛒 Магазин амулетов' };
     return d.log.length ? `<article class="card"><h2>Последние действия</h2><ul class="adm-list">${d.log.map((x) => `<li><span><b>${h(names[x.action] || x.action)}</b>${x.what ? ` — ${h(x.what)}` : ''}</span><span class="small muted">${mskTime(x.at)}</span></li>`).join('')}</ul><p class="small muted">Только действия из панели; команды бота — в его журнале.</p></article>` : '<p class="empty">Действий из панели ещё не было.</p>';
   }
 
@@ -716,7 +764,7 @@
     const what = LOAD[st.sub];
     if (st.loading === st.sub && !st.data[what]) return '<p class="small muted">Загружаю…</p>';
     if (st.error && !st.data[what]) return `<p class="adm-msg bad">Не получилось: ${h(st.error)}</p><div class="actions"><button class="btn ghost" data-adm-do="reload">Ещё раз</button></div>`;
-    return { summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, log: logHtml }[st.sub]();
+    return { amulets: amuletsHtml, summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, log: logHtml }[st.sub]();
   }
 
   // Окна поверх страницы (✏️ карты и баннера, «Точно?») — в своём слое: раздел «Админ» может быть закрыт.
@@ -733,7 +781,7 @@
     const box = $('adminOut');
     if (!box || $('view-admin').hidden) return;
     const focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
-    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
+    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import', 'data-adm-am', 'data-adm-amt', 'data-adm-shop'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
     const pos = focus && typeof focus.selectionStart === 'number' ? focus.selectionStart : null;
     const visits = st.sub === 'visits' ? $('visitsOut') : null;
     box.innerHTML = `<div class="adm-head"><h1>⚙️ Админ</h1><button class="btn ghost mini" data-adm-do="reload"${st.loading ? ' disabled' : ''} aria-label="Обновить">↻</button></div>
@@ -800,6 +848,20 @@
     else if (t.dataset.admNick === 'id') st.nick.id = t.value.trim();
     else if (t.dataset.admNick === 'pick') { st.nick.id = t.value; render(); }
     else if (t.dataset.admImport !== undefined) st.plan.importText = t.value;
+    else if (t.dataset.admAm && st.amul.form) {
+      st.amul.form[t.dataset.admAm] = t.value;
+      if (t.tagName === 'SELECT' || ['bm', 'cost'].includes(t.dataset.admAm)) render();
+    } else if (t.dataset.admAmt) st.amul.tiers = { ...(st.amul.tiers || st.data.amulets.thresholds), [t.dataset.admAmt]: t.value };
+    else if (t.dataset.admShop && st.amul.shop) {
+      const [i, field, j] = t.dataset.admShop.split(',');
+      const s = st.amul.shop[Number(i)];
+      if (field === 'season') s.season = t.value;
+      else {
+        const items = [0, 1, 2].map((k) => s.items[k] || { id: '', level: 0 });
+        items[Number(j)] = { ...items[Number(j)], [field]: field === 'level' ? Number(t.value) || 0 : t.value };
+        s.items = items;
+      }
+    }
   }
   // Расписание сезона: выбор ивента, ранги Эпохи (галочки), ранг Штурма.
   function onPlanChange(t) {
@@ -901,6 +963,51 @@
       await act('planner_publish', { season: st.plan.season, rev: st.data.planner.plan.rev }, { where: 'planner' });
       return;
     }
+    if (what === 'am_new') { st.amul.form = amEmpty(st.data.amulets); st.msg = null; render(); return; }
+    if (what === 'am_edit') {
+      const a = st.data.amulets.amulets.find((x) => x.id === btn.dataset.id);
+      if (!a) return;
+      st.amul.form = { id: a.id, name: a.name, emoji: a.emoji, release: String(a.release), bm: String(a.bm), hp: String(a.hp), cost: String(a.cost), tier: a.tier || 'auto' };
+      st.msg = null;
+      render();
+      const form = $('admAmForm');
+      if (form) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    if (what === 'am_close') { st.amul.form = null; st.msg = null; render(); return; }
+    if (what === 'am_save') {
+      const f = st.amul.form;
+      const res = await act('amulet_save', { amulet: { ...f, id: f.id || undefined } }, { where: 'amform' });
+      if (res && res.ok) { st.amul.form = null; st.msg = { where: 'amulets', ok: true, text: res.text }; render(); }
+      return;
+    }
+    if (what === 'am_del') { await act('amulet_del', { id: btn.dataset.id }, { where: 'amulets' }); return; }
+    if (what === 'am_tiers') {
+      const t = st.amul.tiers || st.data.amulets.thresholds;
+      await act('amulet_tiers', { thresholds: Object.fromEntries(Object.keys(t).map((k) => [k, Number(t[k])])) }, { where: 'amtiers', after: () => { st.amul.tiers = null; } });
+      return;
+    }
+    if (what === 'am_tiers_reset') { st.amul.tiers = null; render(); return; }
+    if (what === 'am_shop_edit') { st.amul.shop = JSON.parse(JSON.stringify(st.data.amulets.shop)); st.msg = null; render(); return; }
+    if (what === 'am_shop_add') { st.amul.shop.push({ season: '', items: [] }); render(); return; }
+    if (what === 'am_shop_del') { st.amul.shop.splice(Number(btn.dataset.i), 1); render(); return; }
+    if (what === 'am_shop_close') { st.amul.shop = null; st.msg = null; render(); return; }
+    if (what === 'am_shop_save') {
+      const shop = st.amul.shop.map((s) => ({ season: s.season.trim(), items: s.items.filter((i) => i && i.id) }));
+      await act('amulet_shop', { shop }, { where: 'amshop', after: () => { st.amul.shop = null; st.msg = { where: 'amulets', ok: true, text: 'Магазин по сезонам сохранён.' }; } });
+      return;
+    }
+    if (what === 'am_post') { st.amul.post = !st.amul.post; render(); return; }
+    if (what === 'am_copy') {
+      const area = $('admAmPost');
+      let ok = false;
+      try { await navigator.clipboard.writeText(area.value); ok = true; } catch (e) {
+        try { area.select(); ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+      st.msg = { where: 'ampost', ok, text: ok ? 'Скопировано — вставь в Telegram.' : 'Не получилось скопировать: выдели текст и скопируй сам.' };
+      render();
+      return;
+    }
     if (what === 'bank_add') {
       await act('bank_add', { amount: Number(st.bank.amount), comment: st.bank.comment }, { where: 'bank', after: () => { st.bank = { amount: '', comment: '' }; } });
       return;
@@ -962,6 +1069,7 @@
     if (d && (d.admNick === 'pick' || d.admTag === 'color')) onInput(e);
     if (d && (d.admPlan || d.admRank || d.admStorm) && e.target.closest && e.target.closest('#adminOut')) onPlanChange(e.target);
     if (d && d.admImp && e.target.closest && e.target.closest('#adminOut')) onImpChange(e.target);
+    if (d && d.admShop && e.target.tagName === 'SELECT' && e.target.closest && e.target.closest('#adminOut')) onInput(e);
   });
   document.addEventListener('click', (e) => {
     const edit = e.target.closest && e.target.closest('[data-adm-edit]');
@@ -1024,6 +1132,10 @@
     .adm-shares { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
     .adm-shares input { text-align: center; }
     .adm-form .row .field { min-width: 130px; }
+    .adm-am-season { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .adm-am-pick { display: inline-flex; gap: 4px; }
+    .adm-am-pick select { max-width: 170px; }
+    .adm-am-pick input { width: 56px; }
     .adm-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .55); display: grid; place-items: center; padding: 16px; }
     .adm-modal .card { width: min(480px, 100%); max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
     .adm-recount summary { cursor: pointer; }
