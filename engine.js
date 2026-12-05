@@ -1887,15 +1887,15 @@
     return { add, done: next };
   }
 
-  // ---------- Разделы сайта группами (tickets/site-v2-shell.md, часть 1) ----------
-  // Порядок групп в шапке на ПК и в «Ещё» на телефоне. menu — группа с выпадающим списком. Профиль и коллекция — в меню аватара.
+  // ---------- Меню сайта: 5 вкладок по задачам игрока (tickets/redesign.md, часть 1) ----------
+  // Одно меню для телефона и ПК. Порядок вкладок — порядок в меню; tabs — разделы группы в порядке полоски под шапкой,
+  // первый открытый — раздел по умолчанию. «Профиль» в группе «Я» — свой; чужой профиль страница относит к «Сообществу».
   const NAV_GROUPS = [
-    { id: 'home', icon: '🏠', label: 'Главная', menu: false, tabs: ['home'] },
-    { id: 'heroes', icon: '🏆', label: 'Герои', menu: true, tabs: ['top', 'compare', 'battle', 'card', 'cards', 'news'] },
-    { id: 'amulets', icon: '🧿', label: 'Амулеты', menu: false, tabs: ['amulets'] },
-    { id: 'contests', icon: '🎲', label: 'Конкурсы', menu: false, tabs: ['contests'] },
-    { id: 'players', icon: '👥', label: 'Игроки', menu: true, tabs: ['players', 'ratings', 'records', 'stats'] },
-    { id: 'more', icon: '☰', label: 'Ещё', menu: true, tabs: ['admin', 'events', 'antistress', 'heroes', 'seasons', 'add', 'export', 'rules'] },
+    { id: 'home', icon: '🏠', label: 'Главная', tabs: ['home'] },
+    { id: 'me', icon: '👤', label: 'Я', tabs: ['collection', 'profile'] },
+    { id: 'grow', icon: '💪', label: 'Качать', tabs: ['top', 'battle', 'amulets'] },
+    { id: 'community', icon: '👥', label: 'Сообщество', tabs: ['contests', 'records', 'ratings', 'players', 'stats'] },
+    { id: 'help', icon: '📖', label: 'Справка', tabs: ['events', 'news', 'cards', 'card', 'compare', 'rules', 'admin', 'heroes', 'seasons', 'add', 'export', 'antistress'] },
   ];
   // Группы только с открытыми разделами (shown — какие видны этому посетителю); пустая группа не показывается.
   function navGroups(shown) {
@@ -3139,6 +3139,57 @@
     return occ[0] || null;
   }
 
+  // Отсчёт до конца идущего конкурса (endsAt — секунды из /contest_end): «3 д 4 ч», «5 ч 12 мин», «12 мин».
+  function liveLeftText(endsAt, nowMs) {
+    const left = endsAt * 1000 - nowMs;
+    if (left <= 0) return 'время вышло, ждём итоги';
+    if (left < 60 * 1000) return 'конкурс заканчивается';
+    const min = Math.floor(left / 60000);
+    const d = Math.floor(min / 1440), h = Math.floor(min / 60) % 24, m = min % 60;
+    const parts = d ? [`${d} д`, h ? `${h} ч` : ''] : h ? [`${h} ч`, m ? `${m} мин` : ''] : [`${m} мин`];
+    return `до конца: ${parts.filter(Boolean).join(' ')}`;
+  }
+
+  // «Сейчас в игре» на главной (tickets/redesign.md, ч.2): строки текста по календарю. Нет файла — null (блока нет).
+  // Идущие события (кроме рынка) — по сроку конца; рынок — отдельной строкой; ничего не идёт — ближайшее.
+  function gameNowText(file, nowMs) {
+    if (!file || !Array.isArray(file.events)) return null;
+    const g = calendarGroups(file, nowMs);
+    const name = (x) => calSplitTitle(x.title)[1] || x.title;
+    const day = (s) => calRangeText(s, s, false);
+    const lines = [];
+    const ends = new Map();
+    g.now.filter((x) => x.kind !== 'market').forEach((x) => {
+      if (!ends.has(x.end)) ends.set(x.end, []);
+      const list = ends.get(x.end);
+      if (!list.includes(name(x))) list.push(name(x));
+    });
+    if (ends.size) {
+      lines.push(`${[...ends].sort((a, b) => a[0].localeCompare(b[0])).map(([end, names]) => `${names.join(', ')} — до ${day(end)}`).join('; ')}.`);
+    } else {
+      const next = g.soon.find((x) => x.kind !== 'market');
+      lines.push(next ? `Сейчас событий нет. Ближайшее — ${name(next)}, с ${day(next.start)}.` : 'Сейчас событий нет.');
+    }
+    const market = calendarEvents(file).filter((ev) => ev.kind === 'market').map((ev) => calNext(ev, nowMs)).filter(Boolean)
+      .sort((a, b) => a.start.localeCompare(b.start))[0];
+    if (market) lines.push(market.start <= g.today ? 'Чёрный рынок обновляется сегодня.' : `Чёрный рынок обновится ${day(market.start)}.`);
+    return lines;
+  }
+
+  // Шаги «С чего начать» (tickets/redesign.md, ч.2): коллекция → «Качать» → конкурс.
+  // Конкурс в Telegram — по участию в таблице (inContest), вне Telegram — открыл «Конкурсы» (contests).
+  // current — номер первого несделанного (1..3), 0 — всё сделано; show — показывать ли блок и приветствие.
+  function startSteps({ cards = 0, grow = false, contests = false, inContest = false, tg = false, hidden = false } = {}) {
+    const steps = [
+      { id: 'collection', done: Number(cards) > 0 },
+      { id: 'grow', done: !!grow },
+      { id: 'contests', done: tg ? !!inContest : !!contests },
+    ];
+    const done = steps.filter((s) => s.done).length;
+    const current = steps.findIndex((s) => !s.done) + 1;
+    return { steps, done, total: steps.length, current, show: !hidden && current > 0 };
+  }
+
   // Как бот понял запись: «🩸 Героический Штурм: D — 15–21 ноября (вс–сб), событие бота».
   // Сезон в профиле игрока (tickets/season-extras.md): из season.json (место с дележом, 💎) и contests.json (недели игрока).
   // Нет недель сезона у игрока — null (блока нет).
@@ -4038,7 +4089,7 @@
   }
 
   return {
-    CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, calEventSummary, cupSeasonPlayer,
+    CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, gameNowText, liveLeftText, startSteps, calEventSummary, cupSeasonPlayer,
     TAG_ORDER, TAG_MANUAL, TAG_COLORS, TAG_COLOR_NAMES, TAG_INFO, TAG_TEXT_MAX, cleanCustomTag, isOneEmoji, tagMap, twinMain, twinsOf, playerTags, mainBadge, visitKey, DEVICE_KEY, deviceMark, PRIVACY_TEXT,
     bannerFor, bannersOf, bannerVersion, bannerHist, parseBannerHistCode, bannerHistCode, BHIST_MAX, createSound, squadPool, pickRuns, seededRate, createPickJob, skinOnlyStrong, leveledHero, cardLevels, rankLevels, LEVEL_MAX, cleanLevel, packLevels, unpackLevels, levelsFromIds, renameLevels, myHeroLevel, todayPick, duelPicks, todayBest, easyOrder, stormDamage, stormTop, PICK,
     deriveHeroes, numberedHeroes, offTopHeroes, groupCacheKey, runsForGroup, hasEqualScores, offTopRow, collectGroupRows, groupError,
