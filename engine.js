@@ -1893,7 +1893,7 @@
   const NAV_GROUPS = [
     { id: 'home', icon: '🏠', label: 'Главная', tabs: ['home'] },
     { id: 'me', icon: '👤', label: 'Я', tabs: ['collection', 'profile'] },
-    { id: 'grow', icon: '💪', label: 'Качать', tabs: ['top', 'battle', 'amulets'] },
+    { id: 'grow', icon: '💪', label: 'Качать', tabs: ['top', 'battle', 'amulets', 'evolution'] },
     { id: 'community', icon: '👥', label: 'Сообщество', tabs: ['contests', 'records', 'ratings', 'players', 'stats'] },
     { id: 'help', icon: '📖', label: 'Справка', tabs: ['events', 'news', 'cards', 'card', 'compare', 'rules', 'admin', 'heroes', 'seasons', 'add', 'export', 'antistress'] },
   ];
@@ -4088,6 +4088,113 @@
     return lines.join('\n');
   }
 
+  // ---------- ✨ Эволюция героя (tickets/evolution-calc.md): кого выгоднее качать за 🧬 Дублёры ----------
+  // Ивент бота: каждое новое очко БМ и ЖВ — 1 очко ивента. Стоимость шага L→L+1: 1→2 = 5, дальше max(прошлый + 1, round(прошлый × r)).
+  // Ставки r сверены в игре 2026-12-05 («Синтез: N шт.» на карточках). evolution.json пишет бот из админ-панели; нет файла — эти.
+  const EVO_RATES = { F: 1.1, E: 1.11, D: 1.12, C: 1.13, B: 1.14, A: 1.15, S: 1.16, SS: 1.18, SSS: 1.2 };
+  const EVO_FIRST = 5;
+  const EVO_MAX_LEVEL = 45; // на 45 ур. вместо синтеза «Макс. ур.»
+  const EVO_CELL_RE = /^(SSS|SS|S|A|B|C|D|E|F):(\d{1,2})$/;
+  const evoRateOk = (r) => Number.isFinite(r) && r > 1 && r <= 3;
+  const evoCostOk = (c) => Number.isInteger(c) && c >= 1 && c <= 1e7;
+  const evoCellKey = (rank, level) => `${rank}:${level}`;
+
+  // Файл → { rates, cells: { 'D:16': 25 } (поправки админа: шаг 16→17), savedAt }. Плохое отбрасывается.
+  function evoData(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rates = { ...EVO_RATES };
+    const r = src.rates && typeof src.rates === 'object' ? src.rates : {};
+    Object.keys(EVO_RATES).forEach((k) => { const v = Number(r[k]); if (evoRateOk(v)) rates[k] = v; });
+    const cells = {};
+    const c = src.cells && typeof src.cells === 'object' && !Array.isArray(src.cells) ? src.cells : {};
+    Object.keys(c).forEach((k) => {
+      const m = EVO_CELL_RE.exec(k);
+      const v = Number(c[k]);
+      if (m && +m[2] >= 1 && +m[2] < EVO_MAX_LEVEL && evoCostOk(v)) cells[evoCellKey(m[1], +m[2])] = v;
+    });
+    return { rates, cells, savedAt: src.savedAt || null };
+  }
+
+  // Шаги ранга: [{ from: L, cost, fixed }] для L = 1…44. Поправка заменяет только свою ячейку: формула идёт дальше по своим числам.
+  function evoCosts(data, rank) {
+    const d = data || evoData(null);
+    const r = d.rates[rank] || EVO_RATES[rank];
+    if (!r) return [];
+    const out = [];
+    let prev = 0;
+    for (let L = 1; L < EVO_MAX_LEVEL; L += 1) {
+      const formula = L === 1 ? EVO_FIRST : Math.max(prev + 1, Math.round(prev * r));
+      prev = formula;
+      const fix = d.cells[evoCellKey(rank, L)];
+      out.push({ from: L, cost: fix || formula, formula, fixed: !!fix });
+    }
+    return out;
+  }
+
+  // Очки ивента за уровень = прирост БМ + прирост ЖВ: floor(0,3 × база) каждого. Со скином статы ×1,15 (как levelFactor) —
+  // в самом ивенте не проверено.
+  function evoPoints(hero, skin) {
+    const k = skin ? SKIN_BONUS : 1;
+    const bm = (hero && (hero.baseBm || hero.bm)) || 0;
+    const hp = (hero && (hero.baseHp || hero.hp)) || 0;
+    return Math.floor(0.3 * bm * k + 1e-9) + Math.floor(0.3 * hp * k + 1e-9);
+  }
+
+  const evoLevel = (v) => Math.max(1, Math.min(EVO_MAX_LEVEL, Math.floor(Number(v) || 1)));
+  // Строки таблицы: list — [{ key, name, rank, bm, hp, level, skin, ... }]. Польза шага = очки за уровень / стоимость шага.
+  // По убыванию пользы; на 45 ур. — в конце.
+  function evoRows(data, list) {
+    const costs = {};
+    const rows = (list || []).filter((x) => x && EVO_RATES[x.rank]).map((x) => {
+      if (!costs[x.rank]) costs[x.rank] = evoCosts(data, x.rank);
+      const level = evoLevel(x.level);
+      const step = level < EVO_MAX_LEVEL ? costs[x.rank][level - 1] : null;
+      const points = evoPoints(x, x.skin);
+      return { ...x, level, points, cost: step ? step.cost : null, fixed: !!(step && step.fixed), use: step ? points / step.cost : 0 };
+    });
+    return rows.sort((a, b) => (b.cost ? 1 : 0) - (a.cost ? 1 : 0) || b.use - a.use || (a.cost || 0) - (b.cost || 0) || String(a.name).localeCompare(String(b.name), 'ru'));
+  }
+
+  // План на запас Дублёров: раз за разом шаг с наибольшей пользой из тех, на что хватает; 45 ур. — предел.
+  // У каждого героя польза с уровнем только падает (очки те же, цена растёт), поэтому жадный порядок честный.
+  // → { heroes: [{ key, name, rank, from, to, cost, points }] в порядке первого шага, steps, cost, points, left }.
+  function evoPlan(data, list, budget) {
+    let left = Math.max(0, Math.floor(Number(budget) || 0));
+    const rows = evoRows(data, list).filter((r) => r.cost && r.points > 0);
+    const costs = {};
+    rows.forEach((r) => { if (!costs[r.rank]) costs[r.rank] = evoCosts(data, r.rank); });
+    const at = rows.map((r) => r.level);
+    const byRow = new Map();
+    let steps = 0;
+    let cost = 0;
+    let points = 0;
+    for (;;) {
+      let best = -1;
+      let bestCost = 0;
+      let bestUse = 0;
+      rows.forEach((r, i) => {
+        if (at[i] >= EVO_MAX_LEVEL) return;
+        const c = costs[r.rank][at[i] - 1].cost;
+        if (c > left) return;
+        const use = r.points / c;
+        if (best < 0 || use > bestUse || (use === bestUse && c < bestCost)) { best = i; bestCost = c; bestUse = use; }
+      });
+      if (best < 0) break;
+      const r = rows[best];
+      if (!byRow.has(best)) byRow.set(best, { key: r.key, name: r.name, rank: r.rank, skin: !!r.skin, from: at[best], to: at[best], cost: 0, points: 0 });
+      const h = byRow.get(best);
+      at[best] += 1;
+      h.to = at[best];
+      h.cost += bestCost;
+      h.points += r.points;
+      left -= bestCost;
+      cost += bestCost;
+      points += r.points;
+      steps += 1;
+    }
+    return { heroes: [...byRow.values()], steps, cost, points, left };
+  }
+
   return {
     CAL_KINDS, CAL_SOON, CAL_PAST, CAL_LANES, calItems, calCards, calMonth, calMonthShift, calMonthRange, calClampMonth, calMonthTitle, calSplitTitle, calDayCards, calToday, calAdd, calDiff, calWeekday, calKindOf, calRangeText, parseCalendarLine, calendarEvents, calOccurrences, calendarGroups, calNext, gameNowText, liveLeftText, startSteps, calEventSummary, cupSeasonPlayer,
     TAG_ORDER, TAG_MANUAL, TAG_COLORS, TAG_COLOR_NAMES, TAG_INFO, TAG_TEXT_MAX, cleanCustomTag, isOneEmoji, tagMap, twinMain, twinsOf, playerTags, mainBadge, visitKey, DEVICE_KEY, deviceMark, PRIVACY_TEXT,
@@ -4108,5 +4215,6 @@
     normName, sameName, titleDocId, planImport, removeDuplicates, matchSeason, skinVersion, seatOffTop, sharedPlaces,
     sortTitles, planTitleMove, cleanCalcSettings, parseBackupFile, zipEntries, cardImportMatch,
     AMULET_SEED, AMULET_SHOP_SEED, AMULET_TIERS, AMULET_THRESHOLDS, AMULET_COST_COLORS, AMULET_MAX_LEVEL, AMULET_MARKET, AMULET_SORTS, AMULET_ID_RE, amuletCostColor, amuletRatio, amuletTier, amuletTierInfo, amuletData, amuletRows, amuletTierList, amuletSort, amuletLevels, packAmulets, unpackAmulets, amuletTotals, amuletShopNow, amuletShopSets, amuletAdvice, amuletPostText,
+    EVO_RATES, EVO_FIRST, EVO_MAX_LEVEL, evoData, evoCosts, evoPoints, evoRows, evoPlan,
   };
 });

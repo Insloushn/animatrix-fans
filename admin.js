@@ -9,7 +9,8 @@
     ['cards', '🃏 Карты'], ['twins', '🔗 Твинки?'], ['records', '🥇 Рекорды'], ['visits', '👁 Посещения'], ['log', '🧾 Журнал'],
   ];
   SUBS.splice(SUBS.findIndex(([id]) => id === 'cards'), 0, ['amulets', '🧿 Амулеты']); // tickets/amulets.md
-  const LOAD = { amulets: 'amulets', summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
+  SUBS.splice(SUBS.findIndex(([id]) => id === 'cards'), 0, ['evolution', '✨ Эволюция']); // tickets/evolution-calc.md
+  const LOAD = { evolution: 'evolution', amulets: 'amulets', summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
   const st = {
     sub: 'summary', data: {}, loading: '', error: '', expired: '', msg: null,
     form: null,          // календарь: { id, f: { title, start, end, time, every, ours, text }, preview, error }
@@ -21,6 +22,7 @@
     plan: { season: '', plan: null, base: null, variant: 0, saving: false, dirty: false, saveError: '', timer: 0, post: false, importText: '' }, // «📅 Расписание сезона»
     imp: { title: '', items: [], sources: [], replace: false, reading: false, error: '', done: 0, total: 0, result: null }, // «📦 Картинки тайтла»
     amul: { form: null, tiers: null, shop: null, post: false }, // «🧿 Амулеты»: форма амулета, пороги и магазин в правке, текст для Telegram
+    evo: { rates: null, cell: { rank: 'SSS', level: '', cost: '' } }, // «✨ Эволюция»: ставки в правке, форма поправки ячейки
     busy: false, poll: 0, previewTimer: 0,
   };
 
@@ -71,6 +73,7 @@
       if (res.pairs) st.data.twins = { pairs: res.pairs };
       if (res.planner) setPlanner(res.planner);
       if (res.rows && res.amulets) st.data.amulets = res;
+      if (res.rates && res.cells) st.data.evolution = res;
       if (res.ok && after) after(res);
       if (res.ok) freshSite(); // сайт — следом за ботом
     } catch (e) {
@@ -749,10 +752,51 @@
       <p class="small muted">На сайте изменения — сразу. У игроков удалённый амулет пропадает из «Моих амулетов».</p>`;
   }
 
+  // ---------- ✨ Эволюция героя (tickets/evolution-calc.md) ----------
+  const EVO_RANKS = () => E.RANKS.slice().reverse(); // F … SSS, как в таблице владельца
+  function evoCellForm(d) {
+    const c = st.evo.cell;
+    const L = Number(c.level);
+    const ok = Number.isInteger(L) && L >= 1 && L < E.EVO_MAX_LEVEL;
+    const step = ok ? E.evoCosts(E.evoData(d), c.rank)[L - 1] : null;
+    return `<article class="card adm-form" id="admEvoCell"><h2>Поправка ячейки</h2>
+      <p class="small muted">Если в игре «Синтез: N шт.» не совпал с таблицей — впиши число. Поправка важнее формулы и меняет только свою ячейку.</p>
+      <div class="row"><label class="field">Ранг<select data-adm-evc="rank">${EVO_RANKS().map((r) => `<option value="${r}" ${c.rank === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+        <label class="field">С уровня<input type="number" min="1" max="${E.EVO_MAX_LEVEL - 1}" inputmode="numeric" data-adm-evc="level" value="${h(c.level)}" placeholder="16"></label>
+        <label class="field">🧬 Дублёров<input type="number" min="1" inputmode="numeric" data-adm-evc="cost" value="${h(c.cost)}" placeholder="${step ? step.formula : ''}"></label></div>
+      <p class="small muted" id="admEvoHint">${step ? `Шаг ${L}→${L + 1}: по формуле <b>${fmt(step.formula)}</b>${step.fixed ? `, сейчас поправка <b>${fmt(step.cost)}</b>` : ''}.` : `Уровень — от 1 до ${E.EVO_MAX_LEVEL - 1}.`}</p>
+      ${msgHtml('evocell')}
+      <div class="actions"><button class="btn" data-adm-do="evo_cell"${busy()}>Сохранить</button>${step && step.fixed ? `<button class="btn ghost" data-adm-do="evo_cell_del" data-rank="${c.rank}" data-level="${L}" ${busy()}>Убрать поправку</button>` : ''}</div></article>`;
+  }
+  function evolutionHtml() {
+    const d = st.data.evolution;
+    if (!d) return '';
+    const data = E.evoData(d);
+    const r = st.evo.rates || d.rates;
+    const cells = Object.keys(data.cells).map((k) => { const [rank, L] = k.split(':'); return { rank, L: Number(L), cost: data.cells[k] }; })
+      .sort((a, b) => E.RANKS.indexOf(b.rank) - E.RANKS.indexOf(a.rank) || a.L - b.L);
+    const ranks = EVO_RANKS();
+    const table = Object.fromEntries(ranks.map((x) => [x, E.evoCosts(data, x)]));
+    const rows = Array.from({ length: E.EVO_MAX_LEVEL - 1 }, (_, i) => `<tr><td>${i + 1}→${i + 2}</td>${ranks.map((x) => { const s = table[x][i]; return `<td><button type="button" class="link-btn${s.fixed ? ' adm-evo-fix' : ''}" data-adm-do="evo_pick" data-rank="${x}" data-level="${i + 1}" title="${s.fixed ? `поправка, формула ${s.formula}` : 'по формуле'}">${s.cost}${s.fixed ? '✎' : ''}</button></td>`; }).join('')}</tr>`).join('');
+    const sums = ranks.map((x) => `<td><b>${fmt(table[x].reduce((n, s) => n + s.cost, 0))}</b></td>`).join('');
+    return `${msgHtml('evolution')}
+      <article class="card adm-form"><h2>Ставки синтеза по рангам</h2>
+        <p class="small muted">Шаг 1→2 — ${E.EVO_FIRST} 🧬, дальше max(прошлый + 1, round(прошлый × r)). Все 9 сверены в игре 2026-12-05.</p>
+        <div class="row">${ranks.map((x) => `<label class="field">${x}<input type="number" min="1.01" max="3" step="0.01" inputmode="decimal" data-adm-evr="${x}" value="${h(r[x])}"></label>`).join('')}</div>
+        ${msgHtml('evorates')}
+        <div class="actions"><button class="btn" data-adm-do="evo_rates"${busy()}>Сохранить ставки</button>${st.evo.rates ? '<button class="btn ghost" data-adm-do="evo_rates_reset">Как было</button>' : ''}</div></article>
+      ${evoCellForm(d)}
+      <article class="card"><h2>Поправки · ${cells.length}</h2>${cells.length ? `<ul class="adm-list">${cells.map((c) => `<li><span><b>${c.rank} · ${c.L}→${c.L + 1}</b><span class="small muted"> · ${fmt(c.cost)} 🧬 (формула ${fmt(table[c.rank][c.L - 1].formula)})</span></span>
+        <span class="actions"><button class="btn ghost mini" data-adm-do="evo_pick" data-rank="${c.rank}" data-level="${c.L}" aria-label="Править">✏️</button><button class="btn ghost mini" data-adm-do="evo_cell_del" data-rank="${c.rank}" data-level="${c.L}" aria-label="Убрать" ${busy()}>🗑</button></span></li>`).join('')}</ul>` : '<p class="small muted">Нет — всё по формуле.</p>'}</article>
+      <details class="card"><summary><b>Таблица стоимостей</b> <span class="small muted">— 🧬 за шаг; ✎ — поправка; нажми число, чтобы поправить</span></summary>
+        <div class="table-box"><table class="adm-evo-table"><thead><tr><th>Шаг</th>${ranks.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows}<tr><td>Всего</td>${sums}</tr></tbody></table></div></details>
+      <p class="small muted">Раздел «✨ Эволюция героя» на сайте видит только админ. Изменения — сразу.</p>`;
+  }
+
   function logHtml() {
     const d = st.data.log;
     if (!d) return '';
-    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь', amulet_save: '🧿 Амулет', amulet_del: '🗑 Амулет', amulet_tiers: '🧿 Пороги тиров', amulet_shop: '🛒 Магазин амулетов' };
+    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь', amulet_save: '🧿 Амулет', amulet_del: '🗑 Амулет', amulet_tiers: '🧿 Пороги тиров', amulet_shop: '🛒 Магазин амулетов', evo_rates: '✨ Ставки синтеза', evo_cell: '✨ Ячейка синтеза' };
     return d.log.length ? `<article class="card"><h2>Последние действия</h2><ul class="adm-list">${d.log.map((x) => `<li><span><b>${h(names[x.action] || x.action)}</b>${x.what ? ` — ${h(x.what)}` : ''}</span><span class="small muted">${mskTime(x.at)}</span></li>`).join('')}</ul><p class="small muted">Только действия из панели; команды бота — в его журнале.</p></article>` : '<p class="empty">Действий из панели ещё не было.</p>';
   }
 
@@ -764,7 +808,7 @@
     const what = LOAD[st.sub];
     if (st.loading === st.sub && !st.data[what]) return '<p class="small muted">Загружаю…</p>';
     if (st.error && !st.data[what]) return `<p class="adm-msg bad">Не получилось: ${h(st.error)}</p><div class="actions"><button class="btn ghost" data-adm-do="reload">Ещё раз</button></div>`;
-    return { amulets: amuletsHtml, summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, log: logHtml }[st.sub]();
+    return { evolution: evolutionHtml, amulets: amuletsHtml, summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, log: logHtml }[st.sub]();
   }
 
   // Окна поверх страницы (✏️ карты и баннера, «Точно?») — в своём слое: раздел «Админ» может быть закрыт.
@@ -781,7 +825,7 @@
     const box = $('adminOut');
     if (!box || $('view-admin').hidden) return;
     const focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
-    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import', 'data-adm-am', 'data-adm-amt', 'data-adm-shop'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
+    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import', 'data-adm-am', 'data-adm-amt', 'data-adm-shop', 'data-adm-evr', 'data-adm-evc'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
     const pos = focus && typeof focus.selectionStart === 'number' ? focus.selectionStart : null;
     const visits = st.sub === 'visits' ? $('visitsOut') : null;
     box.innerHTML = `<div class="adm-head"><h1>⚙️ Админ</h1><button class="btn ghost mini" data-adm-do="reload"${st.loading ? ' disabled' : ''} aria-label="Обновить">↻</button></div>
@@ -851,6 +895,10 @@
     else if (t.dataset.admAm && st.amul.form) {
       st.amul.form[t.dataset.admAm] = t.value;
       if (t.tagName === 'SELECT' || ['bm', 'cost'].includes(t.dataset.admAm)) render();
+    } else if (t.dataset.admEvr) st.evo.rates = { ...(st.evo.rates || st.data.evolution.rates), [t.dataset.admEvr]: t.value };
+    else if (t.dataset.admEvc) {
+      st.evo.cell[t.dataset.admEvc] = t.value;
+      if (t.dataset.admEvc !== 'cost') render(); // подсказка «по формуле» — под новый ранг или шаг
     } else if (t.dataset.admAmt) st.amul.tiers = { ...(st.amul.tiers || st.data.amulets.thresholds), [t.dataset.admAmt]: t.value };
     else if (t.dataset.admShop && st.amul.shop) {
       const [i, field, j] = t.dataset.admShop.split(',');
@@ -998,6 +1046,31 @@
       return;
     }
     if (what === 'am_post') { st.amul.post = !st.amul.post; render(); return; }
+    if (what === 'evo_rates') {
+      const r = st.evo.rates || st.data.evolution.rates;
+      await act('evo_rates', { rates: Object.fromEntries(Object.keys(r).map((k) => [k, String(r[k]).replace(',', '.')])) }, { where: 'evorates', after: () => { st.evo.rates = null; } });
+      return;
+    }
+    if (what === 'evo_rates_reset') { st.evo.rates = null; render(); return; }
+    if (what === 'evo_pick') {
+      const fix = st.data.evolution.cells[`${btn.dataset.rank}:${btn.dataset.level}`];
+      st.evo.cell = { rank: btn.dataset.rank, level: btn.dataset.level, cost: fix ? String(fix) : '' };
+      st.msg = null;
+      render();
+      const form = $('admEvoCell');
+      if (form) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    if (what === 'evo_cell') {
+      const c = st.evo.cell;
+      if (String(c.cost).trim() === '') { st.msg = { where: 'evocell', ok: false, text: 'Впиши стоимость или нажми «Убрать поправку».' }; render(); return; }
+      await act('evo_cell', { rank: c.rank, level: Number(c.level), cost: Number(c.cost) }, { where: 'evocell' });
+      return;
+    }
+    if (what === 'evo_cell_del') {
+      await act('evo_cell', { rank: btn.dataset.rank, level: Number(btn.dataset.level), cost: null }, { where: 'evocell', after: () => { st.evo.cell.cost = ''; } });
+      return;
+    }
     if (what === 'am_copy') {
       const area = $('admAmPost');
       let ok = false;
@@ -1083,7 +1156,7 @@
       if (kind === 'event') {
         st.sub = 'calendar';
         load('calendar').then(() => { const btn = document.querySelector(`#adminOut [data-adm-do="event_edit"][data-id="${CSS.escape(id)}"]`); if (btn) onAction(btn); });
-      } else openSub(kind === 'season' ? 'season' : kind === 'records' ? 'records' : 'summary');
+      } else openSub(kind === 'season' ? 'season' : kind === 'records' ? 'records' : kind === 'evolution' ? 'evolution' : 'summary');
       return;
     }
     if (!e.target.closest || !e.target.closest('#adminOut, #admLayer')) return;
@@ -1136,6 +1209,11 @@
     .adm-am-pick { display: inline-flex; gap: 4px; }
     .adm-am-pick select { max-width: 170px; }
     .adm-am-pick input { width: 56px; }
+    .adm-evo-table td, .adm-evo-table th { text-align: right; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+    .adm-evo-table td:first-child { text-align: left; white-space: nowrap; color: var(--muted); }
+    .adm-evo-table .link-btn { font-weight: 400; }
+    .adm-evo-table .link-btn.adm-evo-fix { font-weight: 700; color: var(--accent); }
+    [data-adm-evr] { width: 72px; }
     .adm-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .55); display: grid; place-items: center; padding: 16px; }
     .adm-modal .card { width: min(480px, 100%); max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
     .adm-recount summary { cursor: pointer; }

@@ -1017,6 +1017,15 @@ td.am-wrap { white-space: normal; min-width: 180px; }
 .am-mine-row label { display: flex; gap: 6px; align-items: center; cursor: pointer; min-width: 0; }
 .am-mine-row:not(.on) label { color: var(--muted); }
 .am-mine-row select { padding: 3px 6px; font-size: 13px; }
+/* ✨ Эволюция героя (tickets/evolution-calc.md) */
+.evo-table td { font-variant-numeric: tabular-nums; vertical-align: middle; }
+.evo-table td.evo-name { min-width: 90px; white-space: normal; }
+.evo-table th { white-space: normal; line-height: 1.2; }
+.evo-table td, .evo-table th { padding: 6px 3px; font-size: 13px; }
+.evo-table td:first-child, .evo-table th:first-child { padding-left: 8px; }
+.evo-table td:last-child, .evo-table th:last-child { padding-right: 8px; }
+.evo-table .battle-lv { width: 44px; padding: 4px; }
+.evo-plan { margin: 8px 0; padding-left: 22px; display: grid; gap: 3px; }
 .am-check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 #amAdviceBox .tools label { display: grid; gap: 2px; flex: 1 1 150px; }
 #amAdviceBox .tools input { width: 100%; }
@@ -1063,6 +1072,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     <button role="tab" data-tab="news" aria-selected="false">Новости сезона</button>
     <button role="tab" data-tab="events" aria-selected="false">События</button>
     <button role="tab" data-tab="amulets" aria-selected="false">Амулеты</button>
+    <button role="tab" data-tab="evolution" aria-selected="false" id="evoTab" hidden>Эволюция героя</button>
     <button role="tab" data-tab="admin" aria-selected="false" id="adminTab" hidden>Админ</button>
     <button role="tab" data-tab="heroes" aria-selected="false" data-admin>Герои и скины</button>
     <button role="tab" data-tab="seasons" aria-selected="false" data-admin>Сезоны</button>
@@ -1286,6 +1296,10 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     <div id="amuletsOut" class="view"></div>
   </section>
 
+  <section class="view" id="view-evolution" hidden>
+    <div id="evoOut" class="view"></div>
+  </section>
+
   <section class="view" id="view-admin" hidden><div id="adminOut"></div></section>
   <section class="view" id="view-contests" hidden>
     <div id="contestList" class="view"></div>
@@ -1476,7 +1490,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     </div>
   </div>
 
-<script src="engine.js?v=6c72990417"></script>
+<script src="engine.js?v=73dbc77d62"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -3624,6 +3638,7 @@ function myLevelsLoad() {
       writeStore('ani-my-levels', myLevelState.own);
       if ((!count && E.packLevels(myLevelState.own)) || merge || renamed.changed) myLevelsSave();
       renderBattle();
+      renderEvolution();
     };
     if (!count) { finish(''); return; }
     const keys = Array.from({ length: count }, (_, i) => `lv${i}`);
@@ -7015,6 +7030,8 @@ function showTab(tab, before = { tab: currentTab(), card: cardState.id }) {
   if (tab === 'seasons') renderSeasons();
   $('view-amulets').hidden = tab !== 'amulets';
   if (tab === 'amulets') renderAmulets();
+  $('view-evolution').hidden = tab !== 'evolution';
+  if (tab === 'evolution') renderEvolution();
   trackView(viewPath(tab));
 }
 
@@ -7044,6 +7061,7 @@ const TAB_INFO = {
   contests: { icon: '🎲', label: 'Конкурсы', note: 'Итоги конкурсов круток и лучшие за всё время' },
   events: { icon: '📅', label: 'События', note: 'Что идёт в боте игры и что скоро: события, сезоны, рынок' },
   amulets: { icon: '🧿', label: 'Амулеты', note: 'Тир-лист, магазин, уровни и куда вложить Крио' },
+  evolution: { icon: '✨', label: 'Эволюция героя', note: 'Кого выгоднее качать за 🧬 Дублёры (пока только админ)' },
   admin: { icon: '⚙️', label: 'Админ', note: 'Календарь, сезон, конкурс, журнал' },
   stats: { icon: '📊', label: 'Статистика', note: 'Доли рангов, классов и аниме' },
   rules: { icon: '📜', label: 'Правила боя', note: 'Как считается бой и что не подтверждено' },
@@ -7072,7 +7090,7 @@ function goGroup(id) {
 }
 
 // Подписи в полоске короче, чем в меню разделов.
-const SUB_LABEL = { collection: 'Коллекция', profile: 'Профиль', records: 'Рекорды', news: 'Новости сезона' };
+const SUB_LABEL = { evolution: 'Эволюция', collection: 'Коллекция', profile: 'Профиль', records: 'Рекорды', news: 'Новости сезона' };
 const SUB_LATE = ['rules', 'admin', 'heroes', 'seasons', 'add', 'export', 'antistress']; // справочник игрока идёт раньше служебных
 
 // Вкладки: на ПК — строка под шапкой, на телефоне — полоса внизу. «Я» с аватаром, если он есть.
@@ -7108,6 +7126,7 @@ function renderSubNav() {
 }
 
 function renderNav() {
+  $('evoTab').hidden = !evoAllowed(); // «✨ Эволюция героя» пока только у админа (tickets/evolution-calc.md)
   renderTabbar();
   renderSubNav();
   renderMe();
@@ -8641,11 +8660,125 @@ document.addEventListener('input', (e) => {
   $('amAdvice').innerHTML = amulAdviceInner();
 });
 
+// ---------- ✨ Эволюция героя (tickets/evolution-calc.md) ----------
+// Пока только у админа: на сайте игроков раздела нет (страница в claude.ai — своя). Ставки синтеза — evolution.json (пишет бот
+// из админ-панели); нет файла — ставки из engine.js. Уровни — общие «Мои уровни» (как в «Подборе на бой»). Запас Дублёров —
+// в облаке Telegram (ключ evoD), вне Telegram — в браузере.
+const EVO_DUB_KEY = 'ani-evo-dub';
+const evo = { data: E.evoData(null), dub: String(readStore(EVO_DUB_KEY, '') || ''), rank: '', loaded: false, cloudOk: false, changedBeforeCloud: false, timer: 0 };
+function evoAllowed() { return !document.body.classList.contains('public') || tgAdmin(); }
+function setEvoFile(raw) { if (raw) evo.data = E.evoData(raw); }
+
+function evoLoad() {
+  if (evo.loaded) return;
+  evo.loaded = true;
+  if (!tg || !tg.isVersionAtLeast || !tg.isVersionAtLeast('6.9')) return;
+  try {
+    tg.CloudStorage.getItem('evoD', (error, value) => {
+      if (error) return;
+      evo.cloudOk = true;
+      if (evo.changedBeforeCloud) evoSave();
+      else if (value) { evo.dub = String(value); writeStore(EVO_DUB_KEY, evo.dub); renderEvolution(); }
+      evo.changedBeforeCloud = false;
+    });
+  } catch (e) { /* облако недоступно — остаётся браузер */ }
+}
+// Браузер — сразу; облако — через секунду после последней правки и только после чтения (иначе затрём сохранённое).
+function evoSave() {
+  writeStore(EVO_DUB_KEY, evo.dub);
+  if (!tg) return;
+  if (!evo.cloudOk) { evo.changedBeforeCloud = true; return; }
+  clearTimeout(evo.timer);
+  evo.timer = setTimeout(() => {
+    try { tg.CloudStorage.setItem('evoD', evo.dub); } catch (e) { /* облако недоступно */ }
+  }, 1000);
+}
+
+// Свои герои: уровень известен (введён или бот видел карту) — в таблицу и план; нет — в список «Укажи уровень».
+function evoHeroes() {
+  const levels = myLevels();
+  return heroes.filter(isOwned).map((h) => {
+    const lv = levelOf(h, levels);
+    return { key: E.heroCode(h), name: h.name, rank: h.rank, bm: h.baseBm || h.bm, hp: h.baseHp || h.hp, level: lv.level, known: !!lv.from, from: lv.from, skin: mySkin(h, levels), hero: h };
+  });
+}
+const evoBudget = () => Math.max(0, Math.min(1e9, Math.floor(Number(evo.dub) || 0)));
+const evoName = (x) => battleHero(x.hero, x.skin ? ' 🎭' : '');
+const evoLevelInput = (x, known) => `<input class="battle-lv" type="number" min="1" max="${E.EVO_MAX_LEVEL}" inputmode="numeric" data-evo-level="${esc(x.key)}" value="${known ? x.level : ''}" placeholder="ур." aria-label="Уровень: ${esc(x.name)}">`;
+
+function evoPlanInner(known, unknownCount) {
+  const budget = evoBudget();
+  const skipped = unknownCount ? `<p class="small muted">Без уровня: ${unknownCount} ${E.plural(unknownCount, 'герой', 'героя', 'героев')} — в план не попали.</p>` : '';
+  if (!budget) return `<p class="small muted">Впиши, сколько у тебя Дублёров, — посчитаю, кого и до какого уровня качать.</p>${skipped}`;
+  const plan = E.evoPlan(evo.data, known, budget);
+  if (!plan.steps) return `<p>На ${fmt(budget)} 🧬 ни один шаг не по карману${known.length ? '' : ': нет героев с известным уровнем'}.</p>${skipped}`;
+  const items = plan.heroes.map((x) => `<li><b>${esc(x.name)}</b>${x.skin ? ' 🎭' : ''} <span class="small muted">${x.rank}</span>: ур. ${x.from} → ${x.to} — ${fmt(x.cost)} 🧬, +${fmt(x.points)} очков</li>`).join('');
+  return `<ol class="evo-plan">${items}</ol>
+    <p>Всего: <b>+${fmt(plan.points)}</b> очков за ${fmt(plan.cost)} 🧬 (${plan.steps} ${E.plural(plan.steps, 'шаг', 'шага', 'шагов')}); останется <b>${fmt(plan.left)}</b> 🧬.</p>${skipped}`;
+}
+
+function renderEvolution() {
+  if ($('view-evolution').hidden) return;
+  const out = $('evoOut');
+  if (!evoAllowed()) { out.innerHTML = '<p class="empty">Этот раздел пока только для админа.</p>'; return; }
+  evoLoad();
+  const all = evoHeroes();
+  const head = `<div><h1>✨ Эволюция героя${adminEdit('evolution', '', 'Ставки синтеза')}</h1><p class="small muted">Ивент бота: каждое новое очко 💥 БМ и ❤️ ЖВ — 1 очко ивента (новый герой или новый уровень, до ${E.EVO_MAX_LEVEL}). Уровень растёт за 🧬 Дублёры. Видно только админу — тест.</p></div>`;
+  if (!all.length) {
+    out.innerHTML = `${head}<div class="card"><p>Отметь свои карты — здесь появятся твои герои и план прокачки.</p><div><button class="btn mini" data-go="collection">📚 Отметить карты в «Моей коллекции»</button></div></div>`;
+    return;
+  }
+  const known = all.filter((x) => x.known);
+  const unknown = all.filter((x) => !x.known).sort((a, b) => E.RANKS.indexOf(a.rank) - E.RANKS.indexOf(b.rank) || String(a.name).localeCompare(String(b.name), 'ru'));
+  const ranks = E.RANKS.filter((r) => all.some((x) => x.rank === r));
+  if (evo.rank && !ranks.includes(evo.rank)) evo.rank = '';
+  const byRank = (x) => !evo.rank || x.rank === evo.rank;
+  const rows = E.evoRows(evo.data, known.filter(byRank));
+  const chips = `<div class="chips" role="group" aria-label="Ранг"><button type="button" class="chip" data-evo-rank="" aria-pressed="${!evo.rank}">Все</button>${ranks.map((r) => `<button type="button" class="chip" data-evo-rank="${r}" aria-pressed="${evo.rank === r}">${r}</button>`).join('')}</div>`;
+  const body = rows.map((x) => `<tr><td class="left evo-name">${evoName(x)} <span class="small muted">${x.rank}</span></td><td>${evoLevelInput(x, true)}${x.from === 'cards' ? '<br><span class="small muted">из карт</span>' : ''}</td>
+    <td>${x.cost ? `${fmt(x.cost)}${x.fixed ? ' <span class="small muted" title="поправка админа">✎</span>' : ''}` : '<span class="muted">Макс.</span>'}</td><td>${fmt(x.points)}</td><td><b>${x.cost ? fmt(x.use) : '—'}</b></td></tr>`).join('');
+  const unknownShown = unknown.filter(byRank);
+  const unknownHtml = unknown.length ? `<article class="card" id="evoUnknown"><h2>✏️ Укажи уровень</h2>
+    <p class="small"><b>Без уровня: ${unknown.length} ${E.plural(unknown.length, 'герой', 'героя', 'героев')} — в план не попали.</b> Впиши уровень — герой перейдёт в таблицу. Это те же «Мои уровни», что в «Подборе на бой».</p>
+    ${unknownShown.length ? `<ul class="battle-list battle-levels">${unknownShown.map((x) => `<li><span>${evoName(x)} <span class="small muted">${x.rank}</span></span><span>${evoLevelInput(x, false)}</span></li>`).join('')}</ul>` : `<p class="small muted">В ранге ${evo.rank} таких нет.</p>`}</article>` : '';
+  out.innerHTML = `${head}
+    <article class="card" id="evoPlanBox"><h2>🧬 План на мои Дублёры</h2>
+      <div class="tools"><label class="small">Дублёров у меня <input type="number" inputmode="numeric" min="0" step="100" data-evo-dub value="${esc(evo.dub)}" placeholder="например, 7173"></label></div>
+      <div id="evoPlan">${evoPlanInner(known, unknown.length)}</div>
+      <p class="small muted">Каждый раз берётся шаг с наибольшей пользой, на который хватает Дублёров. ${tg ? 'Запас сохраняется в Telegram.' : 'Запас сохраняется в этом браузере.'}</p></article>
+    <article class="card"><h2>Кого качать</h2>${chips}
+      ${rows.length ? `<div class="table-box"><table class="evo-table"><thead><tr><th class="left">Герой</th><th>Ур.</th><th>🧬<br>шаг</th><th>Очки<br>за ур.</th><th>Польза</th></tr></thead><tbody>${body}</tbody></table></div>` : '<p class="small muted">Нет героев с известным уровнем — укажи уровни ниже.</p>'}
+      <p class="small muted">🧬 шаг — Дублёров до следующего уровня («Синтез: N шт.» на карточке). Очки за уровень = прирост БМ + прирост ЖВ (+30 % от базы). Польза — очки за 1 Дублёр: качай сверху вниз. С уровнем цена растёт, а очки нет, поэтому польза падает. 🎭 Со скином очки ×1,15 — по формуле статов, в самом ивенте не проверено. ✎ — стоимость поправлена админом.</p></article>
+    ${unknownHtml}`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('#evoOut [data-evo-rank]');
+  if (!t) return;
+  evo.rank = t.dataset.evoRank;
+  renderEvolution();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!t.dataset || !t.dataset.evoLevel || !t.closest('#evoOut')) return;
+  if (!(Number(t.value) >= 1)) return;
+  setMyLevel(t.dataset.evoLevel, Math.min(E.EVO_MAX_LEVEL, Number(t.value)));
+  renderEvolution();
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t.dataset || !('evoDub' in t.dataset) || !t.closest('#evoOut')) return;
+  evo.dub = t.value.replace(/[^\d]/g, '').slice(0, 9);
+  evoSave();
+  const all = evoHeroes();
+  $('evoPlan').innerHTML = evoPlanInner(all.filter((x) => x.known), all.filter((x) => !x.known).length);
+});
+
 // ---------- Файлы бота без перезагрузки (tickets/live-refresh.md) ----------
 // cards.json, nicks.json, profiles.json, pull-stats.json перечитываются: раз в 2 минуты, при возврате на страницу (не чаще раза
 // в 30 с) и 5 минут каждые 30 с после ссылки в бота за картами. Страница скрыта или сеть подвела — ничего не меняется.
 const BOT_FILES = ['pull-stats.json', 'cards.json', 'nicks.json', 'profiles.json', 'events.json', 'tags.json'];
 BOT_FILES.push('amulets.json'); // амулеты (tickets/amulets.md): правка из админ-панели видна без перезагрузки
+BOT_FILES.push('evolution.json'); // ставки синтеза (tickets/evolution-calc.md): правка из админ-панели видна без перезагрузки
 const BOT_FILES_EVERY = 2 * 60 * 1000;
 const BOT_FILES_GAP = 30 * 1000;
 const BOT_FILES_FAST = 5 * 60 * 1000;
@@ -8678,6 +8811,8 @@ async function refreshBotFiles() {
   if (fresh['profiles.json']) { profileFile = E.profileMap(fresh['profiles.json']); rebuildProfiles(); }
   if (fresh['events.json']) eventsFile = fresh['events.json'];
   if (fresh['amulets.json']) { setAmuletFile(fresh['amulets.json']); renderAmulets(); }
+  if (fresh['evolution.json']) setEvoFile(fresh['evolution.json']);
+  if (fresh['evolution.json'] || fresh['cards.json']) renderEvolution(); // ставки или уровни из карт
   if (fresh['tags.json']) { tagFile = E.tagMap(fresh['tags.json']); if (!$('view-contests').hidden) renderContests(); if (!$('view-records').hidden) renderRecords(); }
   // Разобранное в облаке ещё не читали (при открытии файлов не было) — прочитать; оно само запустит автоотметку.
   if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) {
@@ -8733,7 +8868,7 @@ function initTelegram(app) {
 // ---------- Админ-панель (tickets/admin-panel.md) ----------
 // admin.js грузится только у админа в Telegram на нашем адресе: игроки, github.io и браузер вне Telegram его не качают.
 // Сборка ставит метку версии (scripts/build-site.js), как у engine.js.
-const ADMIN_JS = 'admin.js?v=93bd413ed4';
+const ADMIN_JS = 'admin.js?v=b012fb4124';
 function loadAdmin(open = false) {
   if (!OWN_SITE || !tgAdmin() || window.AniAdmin || $('adminJs')) return;
   const s = document.createElement('script');
@@ -8878,6 +9013,7 @@ renderAll();
     if (site) tagFile = E.tagMap(await loadJson(`tags.json?t=${Date.now()}`)); // теги игроков (tickets/player-tags.md); нет файла — без значков
     if (site) eventsFile = await loadJson(`events.json?t=${Date.now()}`); // календарь (tickets/events-calendar.md); нет файла — «Пока пусто»
     if (site) setAmuletFile(await loadJson(`amulets.json?t=${Date.now()}`)); // амулеты (tickets/amulets.md); нет файла — 17 из engine.js
+    if (site) setEvoFile(await loadJson(`evolution.json?t=${Date.now()}`)); // ставки синтеза (tickets/evolution-calc.md); нет файла — из engine.js
     if (site) startPublic(site);
     else startLocal(offline);
     return;
