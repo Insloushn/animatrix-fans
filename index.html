@@ -1026,6 +1026,8 @@ td.am-wrap { white-space: normal; min-width: 180px; }
 .evo-table td:last-child, .evo-table th:last-child { padding-right: 8px; }
 .evo-table .battle-lv { width: 44px; padding: 4px; }
 .evo-plan { margin: 8px 0; padding-left: 22px; display: grid; gap: 3px; }
+#evoCalc .battle-opp input[type="number"] { width: 72px; }
+.evo-steps { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 12px; font-variant-numeric: tabular-nums; }
 .am-check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 #amAdviceBox .tools label { display: grid; gap: 2px; flex: 1 1 150px; }
 #amAdviceBox .tools input { width: 100%; }
@@ -1490,7 +1492,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     </div>
   </div>
 
-<script src="engine.js?v=73dbc77d62"></script>
+<script src="engine.js?v=798fd5f124"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -8665,7 +8667,8 @@ document.addEventListener('input', (e) => {
 // из админ-панели); нет файла — ставки из engine.js. Уровни — общие «Мои уровни» (как в «Подборе на бой»). Запас Дублёров —
 // в облаке Telegram (ключ evoD), вне Telegram — в браузере.
 const EVO_DUB_KEY = 'ani-evo-dub';
-const evo = { data: E.evoData(null), dub: String(readStore(EVO_DUB_KEY, '') || ''), rank: '', loaded: false, cloudOk: false, changedBeforeCloud: false, timer: 0 };
+const evo = { data: E.evoData(null), dub: String(readStore(EVO_DUB_KEY, '') || ''), rank: '', loaded: false, cloudOk: false, changedBeforeCloud: false, timer: 0,
+  calc: { key: '', rank: '', from: '', to: String(E.EVO_MAX_LEVEL), skin: null, open: false } }; // прикидка — не сохраняется
 function evoAllowed() { return !document.body.classList.contains('public') || tgAdmin(); }
 function setEvoFile(raw) { if (raw) evo.data = E.evoData(raw); }
 
@@ -8717,6 +8720,51 @@ function evoPlanInner(known, unknownCount) {
     <p>Всего: <b>+${fmt(plan.points)}</b> очков за ${fmt(plan.cost)} 🧬 (${plan.steps} ${E.plural(plan.steps, 'шаг', 'шага', 'шагов')}); останется <b>${fmt(plan.left)}</b> 🧬.</p>${skipped}`;
 }
 
+// «🧮 Посчитать прокачку» (tickets/evo-range-calc.md): уровни здесь — прикидка, в «Мои уровни» не пишутся.
+const evoCalcHero = (all) => all.find((x) => x.key === evo.calc.key) || null;
+const evoCalcFrom = (hero) => evo.calc.from || String(hero && hero.known ? hero.level : 1);
+
+function evoCalcInner(all) {
+  const c = evo.calc;
+  const hero = evoCalcHero(all);
+  const rank = hero ? hero.rank : c.rank;
+  if (!rank) return '<p class="small muted">Выбери своего героя или только ранг — посчитаю, сколько Дублёров стоит прокачка.</p>';
+  const from = Math.max(1, Math.min(E.EVO_MAX_LEVEL, Number(evoCalcFrom(hero)) || 1));
+  const to = Math.min(E.EVO_MAX_LEVEL, Number(c.to) || 0);
+  if (to <= from) return `<p class="small muted">${from >= E.EVO_MAX_LEVEL ? `${E.EVO_MAX_LEVEL} уровень — максимальный, качать дальше некуда.` : '«До ур.» должен быть больше, чем «С ур.».'}</p>`;
+  const { cost, steps } = E.evoRange(evo.data, rank, from, to);
+  const skin = !!hero && !!hero.hero.skin && (c.skin === null ? hero.skin : c.skin);
+  const points = hero ? `, <b>+${fmt(steps.length * E.evoPoints(hero, skin))}</b> очков` : '';
+  const budget = evoBudget();
+  let mine = '<p class="small muted">Впиши «Дублёров у меня» ниже — скажу, хватит ли.</p>';
+  if (budget) {
+    const reach = E.evoReach(evo.data, rank, from, budget);
+    mine = `<p>${budget >= cost ? `✅ Хватит, останется <b>${fmt(budget - cost)}</b> 🧬.` : `❌ Не хватит <b>${fmt(cost - budget)}</b> 🧬.`}<br>
+      ${reach.to > from ? `На твои ${fmt(budget)} 🧬 — до ур. <b>${reach.to}</b> (потратишь ${fmt(reach.cost)}).` : `Твоих ${fmt(budget)} 🧬 не хватает даже на первый шаг.`}</p>`;
+  }
+  return `<p>ур. ${from} → ${to}: <b>${fmt(cost)} 🧬</b>${points} (${steps.length} ${E.plural(steps.length, 'шаг', 'шага', 'шагов')})</p>${mine}
+    <details data-evo-steps${c.open ? ' open' : ''}><summary class="small">Шаги</summary><ul class="evo-steps small">${steps.map((s) => `<li>${s.from} → ${s.from + 1} — ${fmt(s.cost)}${s.fixed ? ' <span class="muted" title="поправка админа">✎</span>' : ''}</li>`).join('')}</ul></details>`;
+}
+
+function evoCalcHtml(all) {
+  const c = evo.calc;
+  const hero = evoCalcHero(all);
+  if (!hero) c.key = '';
+  const canSkin = !!hero && !!hero.hero.skin;
+  const rank = hero ? hero.rank : c.rank;
+  return `<article class="card" id="evoCalc"><h2>🧮 Посчитать прокачку</h2>
+    <div class="battle-opp">
+      <label class="field wide">Герой<input id="evoCalcHero" list="evoHeroList" placeholder="Начни вводить имя своего героя" value="${hero ? esc(cardLabel(hero.hero)) : ''}"></label>
+      <datalist id="evoHeroList">${all.map((x) => `<option value="${esc(cardLabel(x.hero))}">`).join('')}</datalist>
+      <label class="field">С ур.<input type="number" inputmode="numeric" min="1" max="${E.EVO_MAX_LEVEL}" data-evo-calc="from" value="${esc(evoCalcFrom(hero))}"></label>
+      <label class="field">До ур.<input type="number" inputmode="numeric" min="1" max="${E.EVO_MAX_LEVEL}" data-evo-calc="to" value="${esc(c.to)}"></label>
+      <label class="field check"><input type="checkbox" id="evoCalcSkin"${canSkin && (c.skin === null ? hero.skin : c.skin) ? ' checked' : ''}${canSkin ? '' : ' disabled'}> 🎭 скин</label>
+    </div>
+    <div class="chips" role="group" aria-label="Ранг для расчёта">${E.RANKS.map((r) => `<button type="button" class="chip" data-evo-calc-rank="${r}" aria-pressed="${rank === r}">${r}</button>`).join('')}</div>
+    <div id="evoCalcOut">${evoCalcInner(all)}</div>
+    <p class="small muted">Без героя (только ранг) — цена без очков. 🎭 Скин влияет только на очки (×1,15, в ивенте не проверено). ✎ — стоимость поправлена админом.</p></article>`;
+}
+
 function renderEvolution() {
   if ($('view-evolution').hidden) return;
   const out = $('evoOut');
@@ -8742,6 +8790,7 @@ function renderEvolution() {
     <p class="small"><b>Без уровня: ${unknown.length} ${E.plural(unknown.length, 'герой', 'героя', 'героев')} — в план не попали.</b> Впиши уровень — герой перейдёт в таблицу. Это те же «Мои уровни», что в «Подборе на бой».</p>
     ${unknownShown.length ? `<ul class="battle-list battle-levels">${unknownShown.map((x) => `<li><span>${evoName(x)} <span class="small muted">${x.rank}</span></span><span>${evoLevelInput(x, false)}</span></li>`).join('')}</ul>` : `<p class="small muted">В ранге ${evo.rank} таких нет.</p>`}</article>` : '';
   out.innerHTML = `${head}
+    ${evoCalcHtml(all)}
     <article class="card" id="evoPlanBox"><h2>🧬 План на мои Дублёры</h2>
       <div class="tools"><label class="small">Дублёров у меня <input type="number" inputmode="numeric" min="0" step="100" data-evo-dub value="${esc(evo.dub)}" placeholder="например, 7173"></label></div>
       <div id="evoPlan">${evoPlanInner(known, unknown.length)}</div>
@@ -8771,7 +8820,35 @@ document.addEventListener('input', (e) => {
   evoSave();
   const all = evoHeroes();
   $('evoPlan').innerHTML = evoPlanInner(all.filter((x) => x.known), all.filter((x) => !x.known).length);
+  $('evoCalcOut').innerHTML = evoCalcInner(all);
 });
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('#evoOut [data-evo-calc-rank]');
+  if (!t) return;
+  Object.assign(evo.calc, { key: '', rank: t.dataset.evoCalcRank, from: '', skin: null });
+  renderEvolution();
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t.dataset || !t.dataset.evoCalc || !t.closest('#evoOut')) return;
+  evo.calc[t.dataset.evoCalc] = t.value;
+  $('evoCalcOut').innerHTML = evoCalcInner(evoHeroes());
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'evoCalcSkin') { evo.calc.skin = t.checked; $('evoCalcOut').innerHTML = evoCalcInner(evoHeroes()); return; }
+  if (t.id !== 'evoCalcHero') return;
+  const all = evoHeroes();
+  const q = E.normName(t.value);
+  const named = all.filter((x) => E.normName(x.name) === q);
+  const hit = all.find((x) => cardLabel(x.hero) === t.value) || (named.length === 1 ? named[0] : null); // тёзки — только из списка
+  if (!hit && t.value) return;
+  Object.assign(evo.calc, { key: hit ? hit.key : '', from: '', skin: null });
+  renderEvolution();
+});
+document.addEventListener('toggle', (e) => {
+  if (e.target.dataset && 'evoSteps' in e.target.dataset) evo.calc.open = e.target.open;
+}, true);
 
 // ---------- Файлы бота без перезагрузки (tickets/live-refresh.md) ----------
 // cards.json, nicks.json, profiles.json, pull-stats.json перечитываются: раз в 2 минуты, при возврате на страницу (не чаще раза

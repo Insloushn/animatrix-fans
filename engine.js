@@ -4141,6 +4141,25 @@
   }
 
   const evoLevel = (v) => Math.max(1, Math.min(EVO_MAX_LEVEL, Math.floor(Number(v) || 1)));
+  // Прокачка с уровня from до to (tickets/evo-range-calc.md); to ≤ from — шагов нет.
+  function evoRange(data, rank, from, to) {
+    const a = evoLevel(from);
+    const b = Math.max(a, evoLevel(to));
+    const steps = evoCosts(data, rank).slice(a - 1, b - 1).map((s) => ({ from: s.from, cost: s.cost, fixed: s.fixed }));
+    return { cost: steps.reduce((sum, s) => sum + s.cost, 0), steps };
+  }
+  // До какого уровня хватит запаса, начиная с from.
+  function evoReach(data, rank, from, budget) {
+    let to = evoLevel(from);
+    let cost = 0;
+    evoCosts(data, rank).slice(to - 1).every((s) => {
+      if (cost + s.cost > budget) return false;
+      cost += s.cost;
+      to += 1;
+      return true;
+    });
+    return { to, cost };
+  }
   // Строки таблицы: list — [{ key, name, rank, bm, hp, level, skin, ... }]. Польза шага = очки за уровень / стоимость шага.
   // По убыванию пользы; на 45 ур. — в конце.
   function evoRows(data, list) {
@@ -4215,6 +4234,6 @@
     normName, sameName, titleDocId, planImport, removeDuplicates, matchSeason, skinVersion, seatOffTop, sharedPlaces,
     sortTitles, planTitleMove, cleanCalcSettings, parseBackupFile, zipEntries, cardImportMatch,
     AMULET_SEED, AMULET_SHOP_SEED, AMULET_TIERS, AMULET_THRESHOLDS, AMULET_COST_COLORS, AMULET_MAX_LEVEL, AMULET_MARKET, AMULET_SORTS, AMULET_ID_RE, amuletCostColor, amuletRatio, amuletTier, amuletTierInfo, amuletData, amuletRows, amuletTierList, amuletSort, amuletLevels, packAmulets, unpackAmulets, amuletTotals, amuletShopNow, amuletShopSets, amuletAdvice, amuletPostText,
-    EVO_RATES, EVO_FIRST, EVO_MAX_LEVEL, evoData, evoCosts, evoPoints, evoRows, evoPlan,
+    EVO_RATES, EVO_FIRST, EVO_MAX_LEVEL, evoData, evoCosts, evoRange, evoReach, evoPoints, evoRows, evoPlan,
   };
 });
