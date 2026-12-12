@@ -10,7 +10,7 @@
   window.aniOwnSite = own;
   var link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = own ? 'fonts/fonts.css' : 'https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap';
+  link.href = own ? 'fonts/fonts.css?v=54fbb12445' : 'https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Cormorant+Garamond:wght@600;700&display=swap';
   document.head.appendChild(link);
 })();
 </script>
@@ -29,9 +29,10 @@
   --cls-dmg: #c8410f; --cls-tank: #41628a; --cls-sup: #1c7a43; --cls-hyb: #7a33b8;
   --accent: var(--cls-hyb); --on-accent: #ffffff; --tint: rgba(122, 51, 184, .10);
   --good: #1c7a43; --warn: #a75a00; --bad: #b3261e;
+  --gold: #a47716; --silver: #687087; --bronze: #a65a26;
   --chart-dmg: #c8410f; --chart-tank: #2467b5; --chart-sup: #1c7a43; --chart-hyb: #7a33b8; --chart-bar: #6b2ea8;
   --tier-0: #471878; --tier-1: #6b2ea8; --tier-2: #8655c6; --tier-3: #a17ad6; --tier-4: #bd9ee3;
-  --display: "Unbounded", "Segoe UI", system-ui, sans-serif;
+  --display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --body: "Golos Text", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -39,6 +40,7 @@
     --bg: #15121f; --panel: #1f1b2e; --line: #363050; --fg: #f0edf8; --muted: #a8a2bd;
     --cls-dmg: #ff8552; --cls-tank: #8fb3dc; --cls-sup: #5fd08f; --cls-hyb: #c592f2;
     --on-accent: #15121f; --tint: rgba(197, 146, 242, .14); --good: #5fd08f; --warn: #f0b35a; --bad: #ff8a80;
+    --gold: #e6c36a; --silver: #cfd3e0; --bronze: #d6955f;
     --chart-dmg: #dd6830; --chart-tank: #5290d6; --chart-sup: #36a768; --chart-hyb: #a678de; --chart-bar: #bb95f0;
     --tier-0: #e2ccff; --tier-1: #bb95f0; --tier-2: #9b7cd2; --tier-3: #7f61b5; --tier-4: #655198;
     color-scheme: dark;
@@ -48,6 +50,7 @@
   --bg: #15121f; --panel: #1f1b2e; --line: #363050; --fg: #f0edf8; --muted: #a8a2bd;
   --cls-dmg: #ff8552; --cls-tank: #8fb3dc; --cls-sup: #5fd08f; --cls-hyb: #c592f2;
   --on-accent: #15121f; --tint: rgba(197, 146, 242, .14); --good: #5fd08f; --warn: #f0b35a; --bad: #ff8a80;
+  --gold: #e6c36a; --silver: #cfd3e0; --bronze: #d6955f;
   --chart-dmg: #dd6830; --chart-tank: #5290d6; --chart-sup: #36a768; --chart-hyb: #a678de; --chart-bar: #bb95f0;
   --tier-0: #e2ccff; --tier-1: #bb95f0; --tier-2: #9b7cd2; --tier-3: #7f61b5; --tier-4: #655198;
   color-scheme: dark;
@@ -61,7 +64,9 @@ body[data-cls="Гибрид"] { --accent: var(--cls-hyb); --tint: color-mix(in s
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
-  background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body);
+  /* фон — мягкое фиолетовое свечение сверху (tickets/pc-layout.md, ч. В) */
+  background: radial-gradient(1200px 560px at 50% 260px, color-mix(in srgb, var(--cls-hyb) 13%, transparent), transparent 72%) no-repeat, var(--bg);
+  color: var(--fg); font: 15px/1.5 var(--body);
   padding-block: 20px 56px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
@@ -72,8 +77,8 @@ body {
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .brand { display: grid; gap: 2px; min-width: 0; }
 .head-side { display: flex; gap: 10px; align-items: center; }
-h1 { font: 700 24px/1.2 var(--display); margin: 0; letter-spacing: -.01em; }
-h2 { font: 500 15px/1.3 var(--display); margin: 0; text-wrap: balance; }
+h1 { font: 700 30px/1.15 var(--display); margin: 0; }
+h2 { font: 600 21px/1.2 var(--display); margin: 0; text-wrap: balance; }
 p { margin: 0; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
@@ -123,18 +128,24 @@ html.theme-anim, html.theme-anim *:not(.theme-thumb):not(.theme-thumb *) {
 .gs-text small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .gs-text mark { background: none; color: var(--accent); font-weight: 700; }
 .gs-empty { padding: 10px 8px; color: var(--muted); font-size: 13px; }
-@media (max-width: 760px) {
+@media (max-width: 999px) {
   .gs-open { display: block; }
   .gs-field { display: none; }
   .gsearch.open .gs-field { display: block; position: fixed; left: 16px; right: 16px; top: 56px; z-index: 201; }
   .gsearch.open .gs-field input { width: 100%; padding: 9px 14px; font-size: 16px; }
   .gs-pop { position: fixed; left: 16px; right: 16px; top: 104px; width: auto; max-height: calc(100dvh - 164px); }
 }
+/* 761–999 px: меню сверху занимает строку, поиск — значком; поле и список — под строкой справа. */
+@media (min-width: 761px) and (max-width: 999px) {
+  .gsearch.open .gs-field, .gs-pop { left: auto; width: min(420px, calc(100vw - 32px)); }
+  .gsearch.open .gs-field { top: calc(var(--pc-top) + 8px); }
+  .gs-pop { top: calc(var(--pc-top) + 58px); max-height: calc(100dvh - var(--pc-top) - 80px); }
+}
 
 /* Шапка на телефоне прилипает к верху: поиск и аватар всегда под рукой. */
 @media (max-width: 760px) {
   header { position: sticky; top: 0; z-index: 30; background: var(--bg); margin: -20px -16px 0; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 20px; }
+  header .logo { font-size: 25px; }
 }
 
 /* Меню сайта: 5 вкладок, одно на телефон и ПК (tickets/redesign.md, часть 1). На ПК — строка под шапкой, на телефоне — внизу. */
@@ -151,9 +162,6 @@ html.theme-anim, html.theme-anim *:not(.theme-thumb):not(.theme-thumb *) {
 .sub-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .sub-nav::-webkit-scrollbar { display: none; }
 .sub-nav .chip { flex: none; white-space: nowrap; min-height: 36px; }
-/* Подвал: счётчики, тема и звук (до части 4 «Справка» — там им место). */
-.site-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.site-foot .foot-info { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-right: auto; min-width: 0; }
 .site-foot .saved { font-weight: 400; }
 .site-foot .saved:not(.on):not(.off) { color: var(--muted); }
 .site-foot #saveStatus:not(:empty)::before { content: "· "; }
@@ -286,7 +294,7 @@ th.left, td.left { text-align: left; }
 .hero { white-space: normal; min-width: 150px; }
 .hero strong { font-weight: 600; display: block; }
 .hero span { font-size: 12px; color: var(--muted); }
-.place { font: 500 14px var(--display); }
+.place { font: 600 19px/1.1 var(--display); }
 .tie { color: var(--muted); font-size: 12px; margin-left: 3px; cursor: help; }
 .bar { display: grid; grid-template-columns: 46px 70px; align-items: center; gap: 8px; justify-content: end; font-weight: 600; }
 .bar u { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; text-decoration: none; }
@@ -304,6 +312,23 @@ th.left, td.left { text-align: left; }
 [data-tag-color="blue"] { --tc: var(--cls-tank); }
 [data-tag-color="violet"] { --tc: var(--cls-hyb); }
 [data-tag-color="gray"] { --tc: var(--muted); }
+.pbadges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.pbadge { all: unset; box-sizing: border-box; --bc: var(--cls-hyb); display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 3px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--bc) 55%, var(--line)); background: color-mix(in srgb, var(--bc) 8%, transparent); color: color-mix(in srgb, var(--bc) 45%, var(--fg)); font-size: 12.5px; font-weight: 600; line-height: 1.2; cursor: help; white-space: nowrap; }
+.pbadge > span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; border: 1px solid color-mix(in srgb, var(--bc) 50%, var(--line)); background: color-mix(in srgb, var(--bc) 14%, var(--panel)); }
+.pbadge i { font-style: normal; font-weight: 700; color: var(--bc); }
+.pbadge.gold { --bc: var(--gold); }
+/* значки: на ПК — под именем (pbadges-in), на телефоне — под «аватар + имя» во всю ширину (pbadges-out) */
+.pbadges-out { display: none; grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .pbadges-in { display: none; }
+  .pbadges-out { display: flex; }
+  .profile-head.has-banner .profile-main { grid-column: 1 / -1; } /* иначе рядом пустая колонка сетки и её gap съедают 14 px справа */
+  .pbadge { gap: 4px; padding: 2px 8px 2px 2px; font-size: 12px; }
+  .pbadge > span { width: 18px; height: 18px; font-size: 11px; }
+}
+.pbadge.bronze { --bc: var(--bronze); }
+.pbadge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.badge-tip { max-width: 280px; }
 .ptags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 2px; }
 .ptag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--tc, var(--muted)); color: var(--tc, var(--muted)); background: color-mix(in srgb, var(--tc, var(--muted)) 10%, transparent); max-width: 100%; overflow-wrap: anywhere; }
 .ptwin { margin: 2px 0; }
@@ -322,7 +347,7 @@ th.left, td.left { text-align: left; }
 .check { display: flex; gap: 6px; align-items: center; font-size: 13px; padding-bottom: 7px; }
 .verdict { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .verdict > div { display: grid; gap: 2px; align-content: start; }
-.big { font: 700 26px/1.15 var(--display); font-variant-numeric: tabular-nums; }
+.big { font: 700 32px/1.1 var(--display); font-variant-numeric: tabular-nums; }
 
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rules li { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: baseline; }
@@ -392,7 +417,7 @@ body.public [data-admin] { display: none !important; }
 .link-btn:hover { text-decoration: underline; }
 .link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: start; }
-.card-head h2 { font-size: 20px; }
+.card-head h2 { font-size: 24px; }
 .best-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 .best-grid > * { min-width: 0; }
 .best-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
@@ -520,7 +545,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
   .stat-row { grid-template-columns: minmax(0, 120px) minmax(30px, 1fr) 88px; }
   .stat-donut { grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
   .stat-col em { font-size: 10px; }
-  h1 { font-size: 20px; }
+  h1 { font-size: 26px; }
   .rules li { grid-template-columns: 1fr; gap: 2px; }
   .bar { grid-template-columns: 46px; }
   .bar u { display: none; }
@@ -563,7 +588,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
 .avatar svg { width: 100%; height: 100%; display: block; }
 .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* «⚙️ Настройки профиля»: только свой профиль в мини-приложении. */
-.profile-settings summary { cursor: pointer; font: 600 16px var(--display); list-style: none; }
+.profile-settings summary { cursor: pointer; font: 600 20px var(--display); list-style: none; }
 .profile-settings summary::-webkit-details-marker { display: none; }
 .profile-settings summary::after { content: ' ▾'; color: var(--muted); }
 .profile-settings[open] summary::after { content: ' ▴'; }
@@ -586,7 +611,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
 .av-src .btn.on { border-color: var(--accent); color: var(--accent); }
 .prof-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .profile-head { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; }
-.profile-head h2 { font-size: 20px; overflow-wrap: anywhere; }
+.profile-head h2 { font-size: 25px; overflow-wrap: anywhere; }
 .profile-head .actions, .profile-head #profileShareNote { grid-column: 1 / -1; }
 .profile-head #profileShareNote:empty { display: none; }
 /* Баннер владельца (tickets/banner-owner.md, banner-layout.md): кадр всегда целиком, 16:9.
@@ -726,8 +751,6 @@ details.card summary { cursor: pointer; font-weight: 500; }
 .advice-body h3 { margin: 0 0 4px; font-size: 14px; }
 /* Главная для новичка (tickets/redesign.md, ч.2): приветствие, «С чего начать», «Идёт сейчас», «Сейчас в игре». */
 .home-top { display: grid; gap: 14px; min-width: 0; }
-.home-hello { display: grid; gap: 4px; }
-.home-hello p { margin: 0; color: var(--muted); }
 .start-track { max-width: none; flex: none; height: 6px; }
 .start-steps { list-style: none; margin: 0; padding: 0; display: grid; }
 .start-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -985,7 +1008,7 @@ details.card summary { cursor: pointer; font-weight: 500; }
 /* 🧿 Амулеты (tickets/amulets.md): цветные ряды тир-листа, кружок — цвет стоимости; на телефоне ряды переносятся. */
 .am-tiers { display: grid; gap: 4px; }
 .am-row { display: grid; grid-template-columns: 124px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.am-rlabel { background: var(--tc); color: #1d1830; font: 700 14px/1.2 var(--display); display: grid; place-items: center; padding: 8px 6px; text-align: center; }
+.am-rlabel { background: var(--tc); color: #1d1830; font: 700 18px/1.15 var(--display); display: grid; place-items: center; padding: 8px 6px; text-align: center; }
 .am-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: color-mix(in srgb, var(--tc) 10%, var(--panel)); min-width: 0; }
 .am-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; font: 500 13px/1.2 var(--body); color: var(--fg); max-width: 100%; }
 .am-chip:focus-visible { outline: 2px solid var(--accent); }
@@ -1032,22 +1055,264 @@ td.am-wrap { white-space: normal; min-width: 180px; }
 #amAdviceBox .tools label { display: grid; gap: 2px; flex: 1 1 150px; }
 #amAdviceBox .tools input { width: 100%; }
 .am-steps { margin: 4px 0; padding-left: 22px; display: grid; gap: 4px; }
-.am-h3 { font: 500 14px/1.3 var(--display); margin: 8px 0 0; }
+.am-h3 { font: 600 18px/1.25 var(--display); margin: 8px 0 0; }
 @media (max-width: 520px) {
   .am-row { grid-template-columns: minmax(0, 1fr); }
-  .am-rlabel { place-items: center start; padding: 4px 10px; font-size: 13px; }
+  .am-rlabel { place-items: center start; padding: 4px 10px; font-size: 16px; }
 }
+
+/* ---------- Вид «в духе Mazoku» (tickets/pc-layout.md, ч. В): заголовки с засечками, заголовок раздела по центру с узором,
+   меню сверху с выпадашками (от 761 px), подвал в 4 колонки. Телефон — тот же стиль, меню внизу. ---------- */
+/* Цифры в шрифте с засечками — ровные, одной высоты (по умолчанию у Cormorant они «старинные», разной высоты). */
+h1, h2, .place, .big, .am-rlabel, .am-h3, .profile-settings summary { font-variant-numeric: lining-nums; }
+.place, .big { font-variant-numeric: lining-nums tabular-nums; }
+.logo { all: unset; box-sizing: border-box; cursor: pointer; font: 700 28px/1 var(--display); letter-spacing: .01em; color: var(--fg); white-space: nowrap; }
+.logo span { color: var(--cls-hyb); }
+.logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+/* Плашка капсом и узор «линия ◆ линия». */
+.plaque { display: inline-block; padding: 4px 14px; border: 1px solid color-mix(in srgb, var(--cls-hyb) 40%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--cls-hyb) 8%, var(--panel)); color: color-mix(in srgb, var(--cls-hyb) 65%, var(--fg)); font: 600 11.5px/1.4 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+.orn { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.orn::before, .orn::after { content: ""; width: min(120px, 25vw); height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cls-hyb) 70%, transparent)); }
+.orn::after { transform: scaleX(-1); }
+.orn i { width: 8px; height: 8px; flex: none; transform: rotate(45deg); background: var(--cls-hyb); }
+/* Заголовок раздела: плашка группы, название, узор, строка «что это», ниже — разделы группы вкладками. */
+.sec-head { display: grid; justify-items: center; gap: 10px; text-align: center; padding-top: 10px; }
+.sec-head h1 { font: 600 46px/1.05 var(--display); text-wrap: balance; }
+.sec-head > p { max-width: 62ch; font-size: 15px; }
+.sec-head .sub-nav { justify-self: stretch; margin-top: 6px; gap: 0 26px; border-bottom: 1px solid var(--line); padding: 0; }
+.sec-head .sub-nav > :first-child { margin-left: auto; }
+.sec-head .sub-nav > :last-child { margin-right: auto; }
+.sub-tab { all: unset; box-sizing: border-box; flex: none; cursor: pointer; white-space: nowrap; padding: 10px 2px 9px; border-bottom: 2px solid transparent; margin-bottom: -1px; font: 500 14.5px var(--body); color: var(--muted); }
+.sub-tab[aria-current="page"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+.sub-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+/* У разделов со своим заголовком общий заголовок его заменяет: свой не дублируется (описание и кнопки остаются). */
+.ev-head > h1, #amuletsOut > div:first-child > h1, .doll-head > h2 { display: none; }
+#evoOut > div:first-child > h1 { font-size: 0; line-height: 0; } /* остаётся только карандаш админа */
+#evoOut > div:first-child > h1 > * { font-size: 15px; line-height: 1.4; }
+/* Главная: плашка, название крупно, узор, описание; веер SSS-карт и числа в кольцах. */
+.home-hero { display: grid; justify-items: center; gap: 12px; text-align: center; padding-top: 18px; }
+.home-hero h1 { font: 600 60px/1.02 var(--display); color: color-mix(in srgb, var(--cls-hyb) 22%, var(--fg)); text-wrap: balance; }
+.home-hero > p { max-width: 56ch; font-size: 17px; color: var(--muted); }
+.fan { --fw: min(500px, 56cqw); --f1: min(300px, 26cqw); --f2: min(470px, 38cqw); /* ширина центральной и сдвиги боковых — от ширины веера */
+  container-type: inline-size; overflow-x: hidden; overflow-x: clip; display: grid; justify-items: center; gap: 10px; margin-top: 6px; }
+.fan-stage { position: relative; width: 100%; height: calc(var(--fw) * 9 / 16 + 24px); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.fan-card { all: unset; box-sizing: border-box; position: absolute; left: 50%; top: 50%; width: var(--fw); aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 36px rgba(0, 0, 0, .35); transition: transform .35s ease, opacity .35s ease; }
+.fan-card img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.fan-card[data-pos="0"] { z-index: 5; border: 2px solid var(--gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 18%, transparent), 0 18px 44px rgba(0, 0, 0, .45); transform: translate(-50%, -50%); }
+.fan-card[data-pos="-1"] { z-index: 4; opacity: .85; transform: translate(-50%, -50%) translateX(calc(var(--f1) * -1)) rotate(-6deg) scale(.76); }
+.fan-card[data-pos="1"] { z-index: 4; opacity: .85; transform: translate(-50%, -50%) translateX(var(--f1)) rotate(6deg) scale(.76); }
+.fan-card[data-pos="-2"] { z-index: 3; opacity: .55; transform: translate(-50%, -50%) translateX(calc(var(--f2) * -1)) rotate(-12deg) scale(.6); }
+.fan-card[data-pos="2"] { z-index: 3; opacity: .55; transform: translate(-50%, -50%) translateX(var(--f2)) rotate(12deg) scale(.6); }
+.fan-card[data-pos="far"] { z-index: 1; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.5); }
+.fan-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.fan-bar { display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; }
+.fan-cap { min-width: 0; font-size: 15px; text-align: center; }
+.fan-cap b { font: 700 22px/1.2 var(--display); }
+.fan-arrow { all: unset; box-sizing: border-box; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; cursor: pointer; font-size: 20px; line-height: 1; color: var(--fg); background: var(--panel); }
+.fan-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 44px; margin: 10px 0 4px; }
+.ring { display: grid; justify-items: center; gap: 10px; min-width: 0; text-align: center; }
+.ring b { width: 118px; height: 118px; border-radius: 50%; display: grid; place-items: center; border: 3px solid color-mix(in srgb, var(--cls-hyb) 70%, var(--line)); box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--cls-hyb) 10%, transparent), inset 0 0 24px color-mix(in srgb, var(--cls-hyb) 18%, transparent); background: color-mix(in srgb, var(--panel) 70%, transparent); font: 700 30px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.ring span { font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--cls-hyb) 55%, var(--muted)); }
+/* Шаги I · II · III, места 1–3 золотом, серебром, бронзой. */
+.start-num { width: 34px; height: 34px; border: 0; font: 700 24px/1 var(--display); color: color-mix(in srgb, var(--cls-hyb) 60%, var(--muted)); }
+.start-step.cur .start-num { background: none; color: var(--cls-hyb); }
+.start-step { grid-template-columns: 40px minmax(0, 1fr); }
+.pod { padding: 6px 10px; border-radius: 8px; border-left: 3px solid var(--pc); background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 16%, transparent), transparent 75%); }
+.pod1 { --pc: var(--gold); } .pod2 { --pc: var(--silver); } .pod3 { --pc: var(--bronze); }
+/* «Топ»: ранги — вкладками с подчёркиванием, классы — круглыми кнопками цвета класса, места 1–3 — медалями. */
+#rankChips { justify-content: center; gap: 0 22px; border-bottom: 1px solid var(--line); }
+#rankChips .chip { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 8px 2px; color: var(--muted); align-items: baseline; }
+#rankChips .chip b { font-weight: 600; }
+#rankChips .chip[aria-pressed="true"] { background: none; color: var(--fg); border-bottom-color: var(--accent); }
+#rankChips .chip[aria-pressed="true"] b { font: 700 22px/1 var(--display); }
+#rankChips .chip[aria-pressed="true"] i { color: var(--muted); }
+#classChips { justify-content: center; }
+#classChips .chip { --c: var(--accent); border-radius: 999px; padding: 6px 14px; border-color: color-mix(in srgb, var(--c) 55%, var(--line)); color: color-mix(in srgb, var(--c) 75%, var(--fg)); background: color-mix(in srgb, var(--c) 7%, var(--panel)); }
+#classChips .chip[data-cls="Дамагер"] { --c: var(--cls-dmg); }
+#classChips .chip[data-cls="Танк"] { --c: var(--cls-tank); }
+#classChips .chip[data-cls="Саппорт"] { --c: var(--cls-sup); }
+#classChips .chip[data-cls="Гибрид"] { --c: var(--cls-hyb); }
+#classChips .chip[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: var(--on-accent); }
+#topTable tr.medal { --pc: var(--gold); }
+#topTable tr.medal.m2 { --pc: var(--silver); }
+#topTable tr.medal.m3 { --pc: var(--bronze); }
+#topTable tr.medal > td { background: color-mix(in srgb, var(--pc) 7%, transparent); }
+#topTable tr.medal > td:first-child { background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 22%, transparent), color-mix(in srgb, var(--pc) 7%, transparent)); }
+#topTable tr.medal .place { font-size: 28px; font-weight: 700; color: var(--pc); }
+#topTable .place { font-size: 22px; }
+/* Переключатель «Таблица / Тир-лист» и «С навыками…» — одной строкой по центру; ряды тир-листа (tickets/tier-list.md). */
+.top-mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 22px; }
+.top-mode-row #modeChips { margin-top: 0; justify-content: center; }
+.chips.seg { gap: 0; flex-wrap: nowrap; }
+.seg .chip { border-radius: 0; padding: 6px 14px; }
+.seg .chip:first-child { border-radius: 999px 0 0 999px; }
+.seg .chip:last-child { border-radius: 0 999px 999px 0; margin-left: -1px; }
+.tier-list { display: grid; gap: 10px; }
+.tier-note { margin: 0; text-align: center; }
+.tier-row { --tc: var(--muted); display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 9%, var(--panel)), var(--panel) 40%); }
+.tier-T0 { --tc: var(--gold); } .tier-T1 { --tc: var(--cls-dmg); } .tier-T2 { --tc: var(--cls-hyb); } .tier-T3 { --tc: var(--cls-tank); } .tier-T4, .tier-none { --tc: var(--muted); }
+.tier-badge { display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--tc) 60%, var(--line)); background: color-mix(in srgb, var(--tc) 13%, transparent); }
+.tier-badge b { font: 700 34px/1 var(--display); font-variant-numeric: lining-nums; color: var(--tc); }
+.tier-badge small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.tier-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; align-content: start; }
+.tier-list.wide .tier-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.tier-empty { align-self: center; padding: 8px 4px; }
+.tier-tile { all: unset; box-sizing: border-box; display: grid; gap: 3px; align-content: start; justify-items: center; text-align: center; cursor: pointer; min-width: 0; padding: 3px; border-radius: 8px; }
+.tier-tile:hover, .tier-tile:focus-visible { background: var(--tint); }
+.tier-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tier-tile[data-cls="Дамагер"] { --c: var(--cls-dmg); } .tier-tile[data-cls="Танк"] { --c: var(--cls-tank); }
+.tier-tile[data-cls="Саппорт"] { --c: var(--cls-sup); } .tier-tile[data-cls="Гибрид"] { --c: var(--cls-hyb); }
+.tier-pic { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+.tier-list.wide .tier-pic { aspect-ratio: 16 / 9; }
+.tier-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tier-pic.none { display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, var(--panel)); border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.tier-pic.none i { font: 700 26px/1 var(--display); font-style: normal; color: var(--c); }
+.tier-tile b { width: 100%; font-size: 12.5px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.tier-tile small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Подвал: о сайте и разделы колонками (на телефоне — только о сайте), внизу — счётчики, тема и звук. */
+.site-foot { display: grid; gap: 14px; padding-top: 6px; }
+.foot-cols { display: grid; gap: 18px 28px; }
+.foot-about { display: grid; gap: 6px; align-content: start; font-size: 14px; color: var(--muted); }
+.foot-about .logo { font-size: 24px; cursor: default; }
+.foot-about a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.foot-nav { display: none; }
+.foot-h { font: 600 11.5px/1.4 var(--body); letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--cls-hyb) 60%, var(--muted)); }
+.foot-nav ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.foot-nav .link-btn { color: var(--muted); font-weight: 400; font-size: 14px; text-align: left; }
+.foot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.foot-bar .foot-info { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-right: auto; min-width: 0; }
+.top-nav, .gs-kbd { display: none; }
+
+@media (max-width: 760px) {
+  body { background: radial-gradient(700px 420px at 50% 200px, color-mix(in srgb, var(--cls-hyb) 13%, transparent), transparent 72%) no-repeat, var(--bg); }
+  /* на телефоне заголовок раздела — одна строка слева, без плашки, орнамента и подписи */
+  #secKick, .sec-head .orn, #secNote { display: none; }
+  .sec-head { justify-items: start; text-align: left; gap: 6px; padding-top: 4px; }
+  .sec-head h1 { justify-self: stretch; min-width: 0; font-size: 26px; text-wrap: wrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sec-head .sub-nav { gap: 0 20px; margin: 0 -16px; padding-inline: 16px; }
+  /* над заголовком пустой .nav-row (нижние вкладки — fixed) даёт лишний gap сетки 16 px: снимаем его только здесь, главную не трогаем */
+  .sec-head { margin-top: -16px; }
+  .home-hero { padding-top: 8px; gap: 10px; }
+  .home-hero h1 { font-size: 38px; }
+  .home-hero > p { font-size: 15px; }
+  .fan { --fw: min(300px, 76cqw); --f1: 34cqw; }
+  .fan-card { border-radius: 10px; }
+  .fan-card[data-pos="-1"] { transform: translate(-50%, -50%) translateX(calc(var(--f1) * -1)) rotate(-6deg) scale(.7); }
+  .fan-card[data-pos="1"] { transform: translate(-50%, -50%) translateX(var(--f1)) rotate(6deg) scale(.7); }
+  .fan-card[data-pos="-2"], .fan-card[data-pos="2"] { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.5); }
+  .fan-cap b { font-size: 19px; }
+  .rings { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .ring { gap: 6px; }
+  .ring b { width: 74px; height: 74px; font-size: 21px; border-width: 2px; }
+  .ring span { font-size: 10px; letter-spacing: .06em; }
+  #rankChips { justify-content: flex-start; gap: 0 18px; }
+  #classChips { justify-content: flex-start; }
+  .top-mode-row { display: contents; }
+  #topViewChips { order: 3; justify-content: flex-start; }
+  .tier-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .tier-badge { justify-self: start; display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; }
+  .tier-badge b { font-size: 24px; }
+  .tier-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 4px; }
+  .tier-list.wide .tier-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tier-pic.none i { font-size: 20px; }
+  .tier-tile b { font-size: 11.5px; }
+}
+
+/* ПК и планшет (от 761 px): меню сверху с выпадашками, строка прилипает; нижних вкладок и чипов нет. */
+@media (min-width: 761px) {
+  :root { --pc-top: 68px; } /* высота прилипающей верхней строки: под ней прилипают шапки таблиц */
+  html { scroll-padding-top: calc(var(--pc-top) + 12px); } /* переходы к блокам не прячут их под верхней строкой */
+  #profileSettings, #colAdvice { scroll-margin-top: 0; }
+  body { margin: 0; padding-top: 0; }
+  .wrap { max-width: 1240px; }
+  .nav-row { display: none; }
+  /* Строка во всю ширину окна: фон и черта снизу выходят за края .wrap (border-image не даёт прокрутки вбок). */
+  header { position: sticky; top: 0; z-index: 30; height: var(--pc-top); justify-content: flex-start; gap: 12px;
+    background: var(--bg); border-image: linear-gradient(to top, var(--line) 1px, var(--bg) 1px) fill 0 / 0 / 0 100vw; }
+  header .brand { flex: none; margin-right: 10px; }
+  .head-side { margin-left: auto; gap: 14px; }
+  .top-nav { display: flex; align-self: stretch; align-items: stretch; gap: 2px; min-width: 0; }
+  .tn-group { position: relative; display: flex; }
+  .tn-link, .tn-btn { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 2px 14px 0; border-bottom: 2px solid transparent; font: 500 15px var(--body); color: var(--muted); white-space: nowrap; }
+  .tn-btn svg { width: 10px; height: 10px; transition: transform .2s ease; }
+  .tn-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .tn-link[aria-current="page"], .tn-btn[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+  .tn-btn[aria-expanded="true"] { color: var(--fg); }
+  .tn-link:focus-visible, .tn-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 10px; }
+  .tn-menu { position: absolute; top: calc(100% + 1px); left: 0; z-index: 40; width: 300px; max-height: calc(100vh - var(--pc-top) - 16px); overflow-y: auto; padding: 8px; display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 0 12px 12px 12px; box-shadow: 0 18px 40px rgba(0, 0, 0, .3); }
+  .tn-item { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 9px 12px; border-radius: 8px; }
+  .tn-item b { font-weight: 600; font-size: 14.5px; color: var(--fg); }
+  .tn-item small { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+  .tn-item[aria-current="page"] { background: var(--tint); }
+  .tn-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tn-sep { height: 1px; margin: 6px 4px; background: var(--line); }
+  .me-btn { width: 42px; height: 42px; }
+  /* Подвал: 4 колонки. */
+  .site-foot { margin-top: 24px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .foot-cols { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+  .foot-nav { display: contents; }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  header .logo { font-size: 24px; }
+  .tn-link, .tn-btn { padding-inline: 9px; font-size: 14px; }
+  .tn-menu { width: 280px; }
+  .tn-group:last-child .tn-menu { left: auto; right: 0; border-radius: 12px 0 12px 12px; } /* «Справка» у края окна */
+}
+/* Поле поиска с подсказкой «/» — от 1000 px (уже — значком). */
+@media (min-width: 1000px) {
+  .gs-field { position: relative; }
+  .gs-field input { width: clamp(236px, 22vw, 280px); padding: 9px 36px 9px 16px; border-radius: 19px; font-size: 14px; }
+  .gs-kbd { display: block; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; min-width: 20px; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; font: 500 12px/1.3 var(--body); color: var(--muted); text-align: center; }
+  .gs-field:focus-within .gs-kbd, .gs-field input:not(:placeholder-shown) + .gs-kbd { display: none; }
+}
+
+/* ПК (≥ 1100 px, ч. Б): компактные поля, шапки таблиц прилипают, строка подсвечивается под мышью. */
+@media (min-width: 1100px) {
+  /* Поля в строках инструментов не растягиваются на всю ширину. */
+  .tools > input, .tools > select, .search-row > input, .tools > label { flex: 0 1 280px; }
+  #amAdviceBox .tools label { flex: 0 1 240px; }
+  /* Плитки-ссылки «Мои уровни» и «Мои амулеты»: одна плитка не тянется на всю строку. */
+  #colGoto { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  /* Таблицы: шапка прилипает под верхней строкой, если таблица влезает по ширине (.fits ставит fitTables), строка подсвечивается под мышью. */
+  .table-box.fits { overflow: visible; }
+  .table-box.fits > table > thead th { position: sticky; top: var(--pc-top); z-index: 5; background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); }
+  .table-box.fits > table > thead tr:first-child th:first-child { border-top-left-radius: 8px; }
+  .table-box.fits > table > thead tr:first-child th:last-child { border-top-right-radius: 8px; }
+  .table-box > table > tbody > tr:not(.am-lv):hover > td:not(.empty) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  /* «Топ»: сезон, поиск, «только мои» и тайтл — одной-двумя строками, подписи полей слева от них. */
+  #view-top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+  #view-top > * { flex: 1 0 100%; }
+  #view-top > #seasonTools, #view-top > .top-bar { flex: 0 1 auto; }
+  #view-top > .tools { flex-wrap: nowrap; gap: 8px 12px; }
+  #seasonTools .field { flex: none; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 14px; }
+  #seasonTools .field select { width: auto; max-width: 240px; }
+  #view-top .top-bar > input, #view-top .search-row > input { flex: 0 1 200px; }
+  #titleFilter { flex: 0 1 200px; max-width: 240px; }
+  /* Каталог карт: колонки парами — широкая плитка SSS (на две колонки) не оставляет дырку в конце ряда. */
+  .cat-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr) minmax(120px, 1fr)); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .tn-link:hover, .tn-btn:hover { color: var(--fg); }
+  .tn-item:hover:not([aria-current="page"]) { background: var(--hover); }
+  .sub-tab:hover { color: var(--fg); }
+  .fan-arrow:hover { border-color: var(--accent); }
+  .foot-about a:hover, .foot-nav .link-btn:hover { color: var(--fg); text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) { .fan-card, .tn-btn svg { transition: none; } }
 </style>
 
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1>AniMatrix Fans</h1>
+      <h1><button class="logo" type="button" data-go="home">AniMatrix <span>Fans</span></button></h1>
     </div>
+    <!-- Меню сверху с выпадашками — от 761 px; на телефоне — вкладки внизу (tickets/pc-layout.md, ч. В). -->
+    <nav class="top-nav" id="topNav" aria-label="Меню сайта"></nav>
     <div class="head-side">
       <div class="gsearch" id="gSearch">
         <button class="gs-open" type="button" id="gsOpen" aria-label="Поиск по сайту" aria-expanded="false">🔍</button>
-        <div class="gs-field"><input id="gsInput" type="search" role="combobox" aria-expanded="false" aria-controls="gsPop" aria-autocomplete="list" autocomplete="off" placeholder="Поиск: герои и игроки ( / )" aria-label="Поиск героев и игроков"></div>
+        <div class="gs-field"><input id="gsInput" type="search" role="combobox" aria-expanded="false" aria-controls="gsPop" aria-autocomplete="list" autocomplete="off" placeholder="Поиск: герои и игроки ( / )" aria-label="Поиск героев и игроков"><kbd class="gs-kbd" aria-hidden="true">/</kbd></div>
         <div class="gs-pop" id="gsPop" role="listbox" hidden></div>
       </div>
       <button class="me-btn" data-me-btn aria-label="Я: коллекция и профиль"></button>
@@ -1083,7 +1348,13 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     <button role="tab" data-tab="rules" aria-selected="false" data-admin>Правила боя</button>
   </div>
   </div>
-  <nav class="sub-nav" id="subNav" aria-label="Разделы вкладки" hidden></nav>
+  <div class="sec-head" id="secHead" hidden>
+    <span class="plaque" id="secKick"></span>
+    <h1 id="secTitle"></h1>
+    <div class="orn" aria-hidden="true"><i></i></div>
+    <p class="muted" id="secNote"></p>
+    <nav class="sub-nav" id="subNav" aria-label="Разделы вкладки" hidden></nav>
+  </div>
 
   <p class="notice" id="notice" hidden></p>
 
@@ -1096,7 +1367,10 @@ td.am-wrap { white-space: normal; min-width: 180px; }
       <div class="chips" id="rankChips" aria-label="Ранг"></div>
       <div class="chips" id="classChips" aria-label="Класс"></div>
     </div>
-    <div class="chips f-more" id="modeChips" aria-label="Как считать"></div>
+    <div class="top-mode-row">
+      <div class="chips seg" id="topViewChips" role="group" aria-label="Вид топа"></div>
+      <div class="chips f-more" id="modeChips" aria-label="Как считать"></div>
+    </div>
     <div class="tools f-more" id="seasonTools" hidden>
       <label class="field">Показать
         <select id="seasonView"></select>
@@ -1122,7 +1396,8 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     <p class="small muted" id="skinHint" hidden>🎭 — тот же герой со скином (+15 % к силе). Номер места есть только у версии без скина.</p>
     <p class="notice" id="mixPlainNote" hidden>Без навыков разные классы сравниваются нечестно: остаётся только лечение Саппорта.</p>
     <div class="cls-summary small" id="clsSummary" hidden></div>
-    <div class="table-box"><table id="topTable" class="m-rows"></table></div>
+    <div class="table-box" id="topTableBox"><table id="topTable" class="m-rows"></table></div>
+    <div class="tier-list" id="topTiers" hidden></div>
     <p class="small muted" id="topHint"></p>
   </section>
 
@@ -1215,6 +1490,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
 
   <section class="view" id="view-profile" hidden>
     <div id="profileOut" class="view"></div>
+    <div class="stat-tip badge-tip" id="badgeTip" role="tooltip" hidden></div>
   </section>
 
   <section class="view" id="view-players" hidden>
@@ -1459,6 +1735,14 @@ td.am-wrap { white-space: normal; min-width: 180px; }
   </section>
 
   <footer class="site-foot">
+    <div class="foot-cols">
+      <div class="foot-about">
+        <span class="logo">AniMatrix <span>Fans</span></span>
+        <p>Фанатский помощник к игре AniMatrix. Бот — <a href="https://t.me/AniMatrix_fansBot" target="_blank" rel="noopener" data-tg-link>@AniMatrix_fansBot</a>.</p>
+      </div>
+      <div class="foot-nav" id="footNav"></div>
+    </div>
+    <div class="foot-bar">
     <div class="foot-info">
       <span class="muted small" id="total">Загружаю героев…</span>
       <span class="saved small" id="saveStatus"></span>
@@ -1470,6 +1754,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
       </span>
     </button>
     <button class="sound-btn" type="button" data-sound-btn aria-label="Звук сайта" title="Звук сайта"></button>
+    </div>
   </footer>
 </div>
 
@@ -1492,7 +1777,7 @@ td.am-wrap { white-space: normal; min-width: 180px; }
     </div>
   </div>
 
-<script src="engine.js?v=798fd5f124"></script>
+<script src="engine.js?v=9b3982a8eb"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -1607,6 +1892,7 @@ const state = {
   rank: 'SS', cls: 'Гибрид', search: '', title: '', sort: 'overall', dir: -1,
   viewSeason: '', compareWith: 'auto',
   mine: readStore('ani-top-mine', false) === true, // «Только мои карты»: только прячет строки, места те же
+  view: readStore('ani-top-view', null) === 'tiers' ? 'tiers' : 'table', // «Таблица / Тир-лист» (tickets/tier-list.md), по умолчанию таблица
 };
 // «⚔️ Подбор на бой» и «💪 Кого качать» скрыты до бонуса по контр-классу в игре (tickets/battle-hide.md): код остаётся, вернуть — флагом.
 // Предпросмотр на своём компьютере — #battle-preview / #advice-preview в адресе.
@@ -2402,6 +2688,27 @@ function placeChanges(order, place, extraRows, prevOrder, prevPlaces, prevAll) {
   return changes;
 }
 
+// ---------- Тир-лист «Топа» (tickets/tier-list.md) ----------
+const TIER_NOTE = 'Ряды — по проценту побед: T0 — 80 % и выше · T1 — 60–80 % · T2 — 40–60 % · T3 — 20–40 % · T4 — ниже 20 %.';
+const TIER_RANGE = { T0: '80 % +', T1: '60–80 %', T2: '40–60 %', T3: '20–40 %', T4: '< 20 %', '—': 'без %' };
+// Инициалы для заглушки без картинки: первые буквы двух первых слов имени.
+const heroInitials = (name) => (String(name || '').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+function tierTileHtml(h, s, mine, multi) {
+  const pic = siteData && cardsData ? E.versionPic(heroPics(h), !!h.isSkin) : null;
+  const marks = [h.isSkin ? '<span title="Версия со скином">🎭</span>' : '', h.event ? `<span title="Ивент-карта">${EVENT_MARK}</span>` : '', mine ? '<span title="Есть у тебя">✓</span>' : ''].join('');
+  const tip = `${h.name} · ${h.rank} · ${h.cls} · ${h.title || 'Тайтл не указан'}${h.isSkin ? ' · со скином' : ''}${s ? ` · побед ${pct(s.overall)}` : ''}`;
+  return `<button type="button" class="tier-tile" data-row="${esc(E.heroId(h))}" data-cls="${esc(h.cls)}" title="${esc(tip)}">
+    <span class="tier-pic${pic ? '' : ' none'}">${pic ? `<img src="${esc(picUrl(pic, true))}" alt="" loading="lazy" decoding="async">` : `<i aria-hidden="true">${esc(heroInitials(h.name))}</i>`}${marks ? `<span class="cat-marks">${marks}</span>` : ''}</span>
+    <b lang="ru">${multi ? `${ICONS[h.cls]} ` : ''}${esc(h.name)}</b><small>${s ? pct(s.overall) : '—'}</small>
+  </button>`;
+}
+function tierListHtml(tiers, stat, mineRow, multi) {
+  return `<p class="small muted tier-note">${TIER_NOTE}</p>` + tiers.map((t) => `<div class="tier-row tier-${t.id === '—' ? 'none' : t.id}">
+      <div class="tier-badge"${t.id === '—' ? ' title="Без процента: в группе меньше двух обычных героев"' : ''}><b>${t.id}</b><small>${TIER_RANGE[t.id]}</small></div>
+      <div class="tier-tiles">${t.items.length ? t.items.map((h) => tierTileHtml(h, stat(h), mineRow(h), multi)).join('') : '<span class="tier-empty small muted">нет героев</span>'}</div>
+    </div>`).join('');
+}
+
 function renderTop() {
   const season = seasonById(state.viewSeason);
   const docs = season ? seasonDocs.get(season.id) : titles;
@@ -2583,7 +2890,8 @@ function renderTop() {
       const overall = s
         ? `<div class="bar"><span>${pct(s.overall)}</span><u><span style="width:${s.overall * 100}%"></span></u></div>`
         : '—';
-      return `<tr data-row="${esc(E.heroId(h))}" class="has-lead${offTop ? ' skin-row' : ''}">
+      const medal = !offTop && place.get(h.key) <= 3 ? ` medal m${place.get(h.key)}` : ''; // места 1–3 — золото, серебро, бронза
+      return `<tr data-row="${esc(E.heroId(h))}" class="has-lead${offTop ? ' skin-row' : ''}${medal}">
         <td class="left place m-lead">${placeCell}${tie}</td>
         ${hasChange ? `<td class="left m-meta">${moveCell(changes.get(h.key))}</td>` : ''}
         <td class="left hero m-main">${withThumb(h, `<strong>${multi ? `<i class="cls-mark" title="${esc(h.cls)}">${ICONS[h.cls]}</i> ` : ''}${esc(h.name)}${mineRow(h) ? `<span class="own-chip">${h.isSkin ? 'есть со скином' : 'есть у тебя'}</span>` : ''}</strong><span>${esc(h.title || 'Тайтл не указан')}${baseNote}</span>`, h.isSkin)}</td>
@@ -2595,6 +2903,19 @@ function renderTop() {
     }).join('');
   }
   $('topTable').innerHTML = `<thead><tr>${headHtml}</tr></thead><tbody>${body}</tbody>`;
+  // Тир-лист (tickets/tier-list.md): те же строки и фильтры, ряды по проценту «Побед всего».
+  $('topViewChips').innerHTML = [['table', '☰ Таблица'], ['tiers', '▦ Тир-лист']]
+    .map(([v, label]) => `<button class="chip" data-top-view="${v}" aria-pressed="${state.view === v}">${label}</button>`).join('');
+  const tiersOn = state.view === 'tiers';
+  $('topTableBox').hidden = tiersOn;
+  $('topTiers').hidden = !tiersOn;
+  if (tiersOn) {
+    const emptyText = body.startsWith('<tr><td colspan') ? body.replace(/<[^>]+>/g, '') : '';
+    $('topTiers').classList.toggle('wide', state.rank === 'SSS'); // картинки SSS — 16:9
+    $('topTiers').innerHTML = emptyText ? `<p class="empty">${emptyText}</p>`
+      : ranked.pending ? '<p class="empty">Считаю бои — тир-лист появится, когда расчёт закончится.</p>'
+      : tierListHtml(E.tierRows(shown, (h) => (stat(h) ? stat(h).overall : null)), stat, mineRow, multi);
+  }
   // Строки со скином над первым пронумерованным героем без пояснения выглядят как ошибка.
   $('skinHint').hidden = !shown.some((h) => h.isSkin);
   // На телефоне заголовков нет, поэтому сортировка выбирается списком.
@@ -4694,6 +5015,7 @@ function openPlayer(key) {
     if (before.player !== key) tabTrail.push(before);
     syncBackButton();
     renderProfile();
+    renderNav(); // свой ↔ чужой профиль: подсветка «Я» или «Игроки»
     trackView('/player');
   } else showTab('profile', before);
   window.scrollTo(0, 0);
@@ -4838,6 +5160,39 @@ function favTileHtml({ hero: h, skin }) {
     <b>${esc(h.name)}</b><small>${esc(h.rank)} · ${ICONS[h.cls]}</small>
   </button>`;
 }
+// Значки профиля: плашка с эмодзи и словом; подсказка — при наведении на ПК и по тапу на телефоне (#badgeTip).
+function badgesHtml(list, where = 'in') {
+  if (!list.length) return '';
+  return `<div class="pbadges pbadges-${where}">${list.map((b) => `<button type="button" class="pbadge${b.tone ? ` ${b.tone}` : ''}" data-badge-tip="${esc(b.tip)}" aria-label="${esc(`${b.label}: ${b.tip}`)}"><span aria-hidden="true">${b.icon}</span>${esc(b.label)}${b.count > 1 ? ` <i>×${b.count}</i>` : ''}</button>`).join('')}</div>`;
+}
+// SSS в коллекции — по картам, подтверждённым ботом (как плитка «Карт (подтверждено)»).
+let sssCodeCache = null;
+function ownSssCount(id) {
+  if (!sssCodeCache || sssCodeCache.heroes !== heroes) sssCodeCache = { heroes, codes: new Set(heroes.filter((h) => h.rank === 'SSS').map(E.heroCode)) };
+  return new Set(E.cardOwned(cardsData, id).map((x) => x[0]).filter((c) => sssCodeCache.codes.has(c))).size;
+}
+function showBadgeTip(badge) {
+  const tip = $('badgeTip');
+  if (!badge) { tip.hidden = true; tip.dataset.for = ''; return; }
+  tip.textContent = badge.dataset.badgeTip;
+  tip.hidden = false;
+  tip.dataset.for = badge.dataset.badgeTip;
+  const box = badge.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${box.top - tip.offsetHeight - 8 < 8 ? box.bottom + 8 : box.top - tip.offsetHeight - 8}px`;
+}
+$('profileOut').addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') showBadgeTip(e.target.closest('[data-badge-tip]')); });
+$('profileOut').addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-badge-tip]'))) showBadgeTip(null); });
+$('profileOut').addEventListener('focusin', (e) => showBadgeTip(e.target.closest('[data-badge-tip]')));
+$('profileOut').addEventListener('focusout', () => showBadgeTip(null));
+document.addEventListener('click', (e) => {
+  const badge = e.target.closest && e.target.closest('[data-badge-tip]');
+  // Тап по значку — показать или спрятать подсказку; тап мимо — спрятать.
+  if (badge && $('badgeTip').dataset.for === badge.dataset.badgeTip && !$('badgeTip').hidden && e.pointerType !== 'mouse') showBadgeTip(null);
+  else showBadgeTip(badge || null);
+});
+window.addEventListener('scroll', () => { if (!$('badgeTip').hidden) showBadgeTip(null); }, { passive: true });
+
 function renderProfile() {
   stopBanner();
   if ($('view-profile').hidden) return;
@@ -4861,7 +5216,8 @@ function renderProfile() {
   const art = key.startsWith('id:') ? E.cardCredits(cardsData, key.slice(3)) : null;
   const own = key.startsWith('id:') ? E.cardOwnedCounts(cardsData, key.slice(3)) : { cards: 0, skins: 0 };
   // Тайтлы (tickets/title-progress.md): свой профиль — по коллекции сайта, чужой — по подтверждённому ботом.
-  const titleSum = key.startsWith('id:') ? E.titleSummary(E.titleProgress(heroes, titleOwnedFor(mine ? '' : key))) : null;
+  const titleList = key.startsWith('id:') ? E.titleProgress(heroes, titleOwnedFor(mine ? '' : key)) : null;
+  const titleSum = titleList ? E.titleSummary(titleList) : null;
   // Любимые карты (tickets/fav-cards.md): только подтверждённые в cards.json и существующие в базе.
   const favList = key.startsWith('id:') && siteData && cardsData ? E.favCards(heroes, cardsData, key.slice(3), profileFor(key).fav) : [];
   const favFirst = favList[0] ? { text: favList[0].hero.name, heroId: E.heroId(favList[0].hero), rank: favList[0].hero.rank, skin: favList[0].skin, anchor: 'profFav' } : null;
@@ -4870,17 +5226,21 @@ function renderProfile() {
       <div class="cat-grid fav-grid">${favList.map(favTileHtml).join('')}</div>
       ${mine ? '' : `<p class="small muted" title="${esc(CARDS_PROOF)}">Подтверждено ботом: карты, которые он видел у игрока.</p>`}
     </div>` : '';
-  const visit = banner ? E.profileTiles({ pp, luckMin: (pullStats && pullStats.luckMin) || 50, own, totalCards: heroes.length, t, art, favorite: favFirst, titles: titleSum }, profileFor(key).tiles) : [];
+  const visit = banner ? E.profileTiles({ pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50, own, totalCards: heroes.length, t, art, favorite: favFirst, titles: titleSum }, profileFor(key).tiles) : [];
   const visitHtml = visit.length ? `<div class="visit-tiles">${visit.map((x) => `<button type="button" class="visit-tile${x.tone ? ` ${x.tone}` : ''}${x.code === 'fv' && x.heroId ? ' fv' : ''}" data-visit-go="${esc(x.anchor)}"${x.code === 'fv' ? ` title="${esc(x.value)}"` : ''}><span class="small muted">${esc(x.label)}</span>${visitValueHtml(x)}${x.note ? `<span class="small muted">${esc(x.note)}</span>` : ''}</button>`).join('')}</div>` : '';
+  // Значки (tickets/profile-badges.md): конкурсы, тайтлы, коллекция, крутки, удача — и в своём, и в чужом профиле.
+  const badges = E.profileBadges({ contests: p.contests, titleList, own: { ...own, sss: key.startsWith('id:') ? ownSssCount(key.slice(3)) : 0 }, pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50 });
   const head = `<div class="card profile-head${banner ? ' has-banner' : ''}">
       ${banner ? bannerHtml(banner) : ''}${banner ? '<div class="profile-main">' : ''}${avatarHtml(key, name, true)}
       <div class="profile-name">
         <div class="profile-title"><h2>${esc(name)}${mine ? ' <span class="tag">это ты</span>' : ''}</h2>${pastNicksHtml(p.past)}</div>
         ${profileTagsHtml(key)}
+        ${badgesHtml(badges)}
         ${p.tgName ? `<p class="small muted profile-tg">в Telegram: ${esc(p.tgName)}</p>` : ''}
         <p class="small muted">${since ? `в AniMatrix Fans с ${esc(since)}` : pp && pp.pulls ? 'пока только крутки' : 'пока без результатов'}${p.id ? '' : ' · без Telegram'}</p>
         ${mine ? amuletProfileLine() : ''}
       </div>
+      ${badgesHtml(badges, 'out')}
       <div class="actions">
         ${p.id ? `<a class="btn ghost mini" href="${BOT_PROFILE}${esc(p.id)}" target="_blank" rel="noopener">Профиль в боте</a>` : ''}
         ${siteData ? '<button class="btn ghost mini" data-profile-share>Поделиться</button>' : ''}
@@ -4903,12 +5263,14 @@ function renderProfile() {
       <div><button class="btn ghost mini" data-titles-of="${esc(mine ? '' : key)}">Все тайтлы →</button></div>
     </div>` : '';
   const luck = E.pullLuck(pp, (pullStats && pullStats.luckMin) || 50);
+  // Удача процентом (tickets/luck-percent.md): «удачливее N % игроков», множитель — мелко в подписи.
+  const luckPct = E.luckPercentile(pullStats && pullStats.players, pp, (pullStats && pullStats.luckMin) || 50);
   const pulls = pp && pp.pulls ? `<div class="card" id="profPulls">
       <h2>🎰 Крутки</h2>
       <div class="stat-tiles live-tiles">
         ${tile('Круток всего', fmt(pp.pulls))}
         ${tile('SSS / SS', `${fmt(pp.sss)} / ${fmt(pp.ss)}`)}
-        ${tile('Удача', luck.value == null ? '—' : esc(luck.num), esc(luck.note))}
+        ${tile('Удача', luck.value == null ? '—' : esc(luckPct == null ? luck.num : E.luckPctText(luckPct)), esc(luckPct == null ? luck.note : `удачливее ${E.luckPctText(luckPct)} игроков · ${luck.num}`))}
       </div>
       <p class="small muted">Только крутки в чатах, где есть @Insloushn. Удача — средние очки за крутку против среднего по всем.</p>
     </div>` : '';
@@ -5214,13 +5576,114 @@ function startHtml(st) {
     const info = START_STEPS[s.id];
     const cur = s.n === st.current;
     const title = cur ? `<b>${esc(info.title)}</b>` : `<button class="link-btn" data-go="${info.go()}">${esc(info.title)}</button>`;
-    return `<li class="start-step${cur ? ' cur' : ''}"><span class="start-num">${s.n}</span><div class="start-text">${title}<p class="small muted">${esc(info.sub())}</p>${cur ? `<button class="btn" data-go="${info.go()}">${esc(info.btn)}</button>` : ''}</div></li>`;
+    return `<li class="start-step${cur ? ' cur' : ''}"><span class="start-num">${ROMAN[s.n - 1] || s.n}</span><div class="start-text">${title}<p class="small muted">${esc(info.sub())}</p>${cur ? `<button class="btn" data-go="${info.go()}">${esc(info.btn)}</button>` : ''}</div></li>`;
   }).join('');
-  return `<div class="home-top"><div class="home-hello"><h1>Помощник к игре AniMatrix</h1><p>Кого качать, куда вложить Крио, конкурсы и твоя коллекция — в одном месте.</p></div>
-    <article class="card home-card" id="homeStart"><div class="home-head"><h2>С чего начать</h2><span class="small muted">шаг ${st.current} из ${st.total}</span></div>
+  return `<article class="card home-card" id="homeStart"><div class="home-head"><h2>С чего начать</h2><span class="small muted">шаг ${st.current} из ${st.total}</span></div>
       <div class="track start-track" role="progressbar" aria-label="Сделано шагов" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><span style="width:${st.done / st.total * 100}%"></span></div>
       <ol class="start-steps">${steps}</ol>
-      <button class="link-btn small start-hide" data-start-hide>Скрыть подсказки</button></article></div>`;
+      <button class="link-btn small start-hide" data-start-hide>Скрыть подсказки</button></article>`;
+}
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+
+// ---------- Главная: веер SSS-карт и числа в кольцах (tickets/pc-layout.md, ч. В) ----------
+// Веер: до 7 SSS с картинкой карты — первые места топа текущего сезона, по очереди из каждого класса.
+// Топ — готовый (сайт) или уже посчитанный; иначе порядок по формуле: главная не запускает симуляцию.
+const FAN_MAX = 7;
+const fanState = { i: 0, list: [], x: null, swiped: 0 };
+function fanHeroes() {
+  if (!siteData || !cardsData) return [];
+  const calc = calcFor(null);
+  const has = (group, mode) => { const key = groupKey(group, calc, mode, runsFor(group.length, mode)); return results.has(key) || !!siteResult(key); };
+  const lists = E.CLASSES.map((c) => {
+    const group = heroes.filter((h) => h.rank === 'SSS' && h.cls === c);
+    if (!group.length) return [];
+    const ready = settings.mode === 'plain' ? !hasEqualPoints(numbered(group), calc) || has(group, 'tiebreak') : has(group, 'skills');
+    const order = ready ? rankGroup(group, calc, '', group.length).order : orderByPoints(numbered(group), calc, null);
+    return order.filter((h) => E.versionPic(heroPics(h), false));
+  });
+  const out = [];
+  for (let place = 0; out.length < FAN_MAX && lists.some((l) => l.length > place); place += 1) {
+    lists.forEach((l) => { if (l[place] && out.length < FAN_MAX) out.push(l[place]); });
+  }
+  return out;
+}
+// Место карты в веере относительно центральной: 0, ±1, ±2, дальше — скрыта.
+function fanPos(k) {
+  const n = fanState.list.length;
+  let d = ((k - fanState.i) % n + n) % n;
+  if (d > n / 2) d -= n;
+  return Math.abs(d) <= 2 ? String(d) : 'far';
+}
+const fanCap = (h) => `<b>${esc(h.name)}</b> · SSS · ${ICONS[h.cls]} ${esc(h.cls)}`;
+function homeFanHtml() {
+  const list = fanHeroes();
+  fanState.list = list;
+  if (!list.length) return '';
+  if (fanState.i >= list.length) fanState.i = 0;
+  const cards = list.map((h, k) => {
+    const pos = fanPos(k);
+    return `<button type="button" class="fan-card" data-fan="${k}" data-pos="${pos}"${pos === '0' ? ` data-open-card="${esc(E.heroId(h))}"` : ' tabindex="-1"'} aria-label="${esc(h.name)}"><img src="${esc(picUrl(E.versionPic(heroPics(h), false), false))}" alt="" decoding="async"></button>`;
+  }).join('');
+  const arrow = (step, sign, label) => (list.length > 1 ? `<button type="button" class="fan-arrow" data-fan-step="${step}" aria-label="${label}">${sign}</button>` : '');
+  return `<div class="fan"><div class="fan-stage" id="fanStage">${cards}</div>
+    <div class="fan-bar">${arrow(-1, '‹', 'Предыдущая карта')}<p class="fan-cap" id="fanCap" aria-live="polite">${fanCap(list[fanState.i])}</p>${arrow(1, '›', 'Следующая карта')}</div></div>`;
+}
+// Поворот веера без перерисовки главной: меняются только места карт и подпись.
+function fanGo(i) {
+  const n = fanState.list.length;
+  if (n < 2 || !$('fanStage')) return;
+  fanState.i = ((i % n) + n) % n;
+  $('fanStage').querySelectorAll('[data-fan]').forEach((el) => {
+    const k = Number(el.dataset.fan);
+    const pos = fanPos(k);
+    el.dataset.pos = pos;
+    if (pos === '0') { el.dataset.openCard = E.heroId(fanState.list[k]); el.removeAttribute('tabindex'); } else { delete el.dataset.openCard; el.tabIndex = -1; }
+  });
+  $('fanCap').innerHTML = fanCap(fanState.list[fanState.i]);
+}
+// Клик по боковой карте или стрелке — поворот; по центральной — карточка героя (data-open-card, общий обработчик).
+$('homeOut').addEventListener('click', (e) => {
+  if (Date.now() - fanState.swiped < 400 && e.target.closest('#fanStage')) { e.stopPropagation(); return; } // это был свайп
+  const step = e.target.closest('[data-fan-step]');
+  if (step) { fanGo(fanState.i + Number(step.dataset.fanStep)); return; }
+  const card = e.target.closest('[data-fan]');
+  if (card && card.dataset.pos !== '0') { e.stopPropagation(); fanGo(Number(card.dataset.fan)); }
+});
+$('homeOut').addEventListener('keydown', (e) => {
+  if (!e.target.closest('#homeOut .fan') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  fanGo(fanState.i + (e.key === 'ArrowRight' ? 1 : -1));
+  const centre = $('fanStage') && $('fanStage').querySelector('[data-pos="0"]');
+  if (centre && e.target.closest('#fanStage')) centre.focus();
+});
+// Свайп по вееру: влево — следующая, вправо — предыдущая.
+$('homeOut').addEventListener('pointerdown', (e) => { fanState.x = e.target.closest('#fanStage') ? e.clientX : null; });
+$('homeOut').addEventListener('pointerup', (e) => {
+  if (fanState.x == null) return;
+  const dx = e.clientX - fanState.x;
+  fanState.x = null;
+  if (Math.abs(dx) < 40) return;
+  fanState.swiped = Date.now();
+  fanGo(fanState.i + (dx < 0 ? 1 : -1));
+});
+$('homeOut').addEventListener('pointercancel', () => { fanState.x = null; });
+
+// Числа в кольцах — только то, что есть в данных: героев, тайтлов, участников идущего или последнего конкурса, банк сезона.
+function homeRingsHtml(contest) {
+  const ring = (n, label) => `<div class="ring"><b>${n}</b><span>${label}</span></div>`;
+  const out = [];
+  if (heroes.length) out.push(ring(fmt(heroes.length), 'героев'));
+  if (titles.length) out.push(ring(fmt(titles.length), 'тайтлов'));
+  const players = contest ? (contest.players || []).length : 0;
+  if (players) out.push(ring(fmt(players), 'участников'));
+  const bank = cupSeason && cupSeason.season && Number(cupSeason.season.bank);
+  if (bank) out.push(ring(fmt(bank), 'банк сезона 💎'));
+  return out.length ? `<div class="rings">${out.join('')}</div>` : '';
+}
+function homeHeroHtml(contest) {
+  return `<div class="home-hero"><span class="plaque">Фанатский помощник</span><h1>Помощник к игре AniMatrix</h1><div class="orn" aria-hidden="true"><i></i></div>
+    <p>Кого качать, куда вложить Крио, конкурсы и твоя коллекция — в одном месте.</p></div>${homeFanHtml()}${homeRingsHtml(contest)}`;
 }
 
 function renderHome() {
@@ -5229,14 +5692,14 @@ function renderHome() {
   const card = (title, go, body) => `<article class="card home-card">
       <div class="home-head"><h2>${title}</h2>${go ? `<button class="link-btn small" data-go="${go}">Все →</button>` : ''}</div>${body}
     </article>`;
-  const topRows = (players) => `<ol class="best-list rec-best">${players.slice(0, 3).map((p, i) => `<li><span>${recPlace(p.place || i + 1)} ${playerNameLink(p.id ? `id:${p.id}` : '', p.name)} — <b>${fmt(p.points)}</b> 🎲</span><span>круток ${fmt(p.pulls)}</span></li>`).join('')}</ol>`;
+  const topRows = (players) => `<ol class="best-list rec-best">${players.slice(0, 3).map((p, i) => `<li${(p.place || i + 1) <= 3 ? ` class="pod pod${p.place || i + 1}"` : ''}><span>${recPlace(p.place || i + 1)} ${playerNameLink(p.id ? `id:${p.id}` : '', p.name)} — <b>${fmt(p.points)}</b> 🎲</span><span>круток ${fmt(p.pulls)}</span></li>`).join('')}</ol>`;
   const blk = {}; // блоки главной по именам; ниже раскладываются в колонки
 
   // Конкурс: идущий — «● Идёт сейчас» с топ-3, иначе итог последнего.
   const now = contestLive && contestLive.contest && !contests.some((c) => c.id === contestLive.contest.id) ? contestLive.contest : null;
   if (now) {
     const players = now.players || [];
-    const top = players.slice(0, 3).map((p, i) => `<li>${p.place || i + 1}. ${playerNameLink(p.id ? `id:${p.id}` : '', p.name)} — <b>${fmt(p.points)}</b> очк.</li>`).join('');
+    const top = players.slice(0, 3).map((p, i) => `<li${(p.place || i + 1) <= 3 ? ` class="pod pod${p.place || i + 1}"` : ''}>${p.place || i + 1}. ${playerNameLink(p.id ? `id:${p.id}` : '', p.name)} — <b>${fmt(p.points)}</b> очк.</li>`).join('');
     blk.contest = `<article class="card home-card" id="homeLive">
       <div class="home-head"><h2><span class="live-dot" aria-hidden="true"></span>Идёт сейчас</h2>${now.endsAt ? `<span class="small muted" data-ends="${Number(now.endsAt)}">⏳ ${esc(liveLeft(now.endsAt))}</span>` : ''}</div>
       <p class="live-name"><b>${esc(now.name)}</b></p>
@@ -5279,7 +5742,7 @@ function renderHome() {
     }).join('')}</ul>`);
   }
 
-  // Приветствие и «С чего начать»: сделанный шаг пропадает, все сделаны или скрыты — нет ни шагов, ни приветствия.
+  // «С чего начать»: сделанный шаг пропадает, все сделаны или скрыты — шагов нет. Шапка с веером и кольцами — всегда.
   const counts = E.collectionCounts(heroes, collection, skinOnly);
   const st = E.startSteps({ cards: counts.cards, grow: !!startState.marks.grow, contests: !!startState.marks.contests, inContest: !!me && inAnyContest(me), tg: !!tg, hidden: !!startState.marks.hidden });
   const top = st.show ? startHtml(st) : '';
@@ -5289,7 +5752,7 @@ function renderHome() {
   const body = homeWide.matches
     ? `<div class="home-cols"><div class="home-col">${pick(['contest', 'game', 'feed'])}</div><div class="home-col">${pick(['profile', 'art', 'news', 'records'])}</div></div>`
     : pick(['contest', 'game', 'profile', 'art', 'feed', 'news', 'records']);
-  $('homeOut').innerHTML = `${top}${body}`;
+  $('homeOut').innerHTML = `${homeHeroHtml(now || contests[0])}${top}${body}`;
 }
 
 // По каждому ивенту один топ из всех сохранённых списков: у игрока берётся лучший результат.
@@ -5737,7 +6200,7 @@ const RATE_TABS = [['contests', '🏆 Конкурсы'], ['legends', '💎 Ле
 const rateNote = (tab) => ({
   contests: 'Побед в конкурсах круток (1 место), при равенстве — подиумов, затем лучшее место.',
   legends: 'SSS и SS за всё время по общей статистике круток; при равенстве выше тот, у кого больше SSS.',
-  luck: `Удача в крутках, как в профиле: считается от ${(pullStats && pullStats.luckMin) || 50} круток, выше — везучее.`,
+  luck: `Удача в крутках, как в профиле: считается от ${(pullStats && pullStats.luckMin) || 50} круток, выше — везучее. Процент — скольких из этих игроков он обгоняет.`,
   records: 'Первых мест в ивентах (лучший результат игрока в каждом ивенте), при равенстве — мест в топ-3.',
   collectors: 'Разных героев (карт) из круток и карт, присланных боту @AniMatrix_fansBot, и отдельно — разных скинов. Порядок — по картам, при равенстве — по скинам.',
   helpers: 'Сколько картинок карт и скинов добавлено на сайт благодаря игроку — присланных боту или найденных в чатах с @Insloushn. Картинки до 9 ноября — без автора.',
@@ -7118,12 +7581,12 @@ function renderSubNav() {
     items.splice(at < 0 ? items.length : at, 0, { privacy: true });
   }
   const html = items.length < 2 ? '' : items.map((x) => (x.privacy
-    ? '<button type="button" class="chip" data-privacy>🔒 Данные</button>'
-    : `<button type="button" class="chip" data-go="${x.tab}" aria-pressed="${x.tab === on}">${TAB_INFO[x.tab].icon} ${SUB_LABEL[x.tab] || TAB_INFO[x.tab].label}</button>`)).join('');
+    ? '<button type="button" class="sub-tab" data-privacy>🔒 Данные</button>'
+    : `<button type="button" class="sub-tab" data-go="${x.tab}"${x.tab === on ? ' aria-current="page"' : ''}>${TAB_INFO[x.tab].icon} ${SUB_LABEL[x.tab] || TAB_INFO[x.tab].label}</button>`)).join('');
   const box = $('subNav');
   if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
   box.hidden = !html;
-  const active = box.querySelector('[aria-pressed="true"]');
+  const active = box.querySelector('[aria-current="page"]');
   if (active && box.scrollWidth > box.clientWidth) active.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
@@ -7131,8 +7594,174 @@ function renderNav() {
   $('evoTab').hidden = !evoAllowed(); // «✨ Эволюция героя» пока только у админа (tickets/evolution-calc.md)
   renderTabbar();
   renderSubNav();
+  renderTopNav();
+  renderSecHead();
+  renderFootNav();
   renderMe();
 }
+
+// ---------- Меню сверху, заголовок раздела и подвал (tickets/pc-layout.md, ч. В) ----------
+// Рисуется всегда, а видно по ширине (CSS): смена ширины окна на лету ничего не перерисовывает.
+const NAV_STAFF = ['admin', 'heroes', 'seasons', 'add', 'export', 'rules']; // служебные — в конце «Справки» за чертой
+const navOn = (cur = currentTab()) => (cur === 'profile' && !ownProfileOpen(cur) ? 'players' : cur);
+// Пункты группы для выпадашки и подвала: у «Справки» — «🔒 Данные» перед служебными, служебные (если есть) — за чертой.
+function navItems(g) {
+  const tabs = g.tabs.filter((t) => !NAV_STAFF.includes(t));
+  const staff = g.tabs.filter((t) => NAV_STAFF.includes(t));
+  const items = tabs.map((tab) => ({ tab }));
+  if (g.id === 'help') items.push({ privacy: true });
+  if (staff.length) items.push({ sep: true }, ...staff.map((tab) => ({ tab })));
+  return items;
+}
+const CARET = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderTopNav() {
+  const on = navOn();
+  const gNow = navGroupNow();
+  const html = E.navGroups(navTabsShown()).map((g) => {
+    const cur = g.id === gNow ? ' aria-current="page"' : '';
+    if (g.id === 'home') return `<button type="button" class="tn-link" data-go="home"${cur}>${esc(g.label)}</button>`;
+    const items = navItems(g).map((x) => {
+      if (x.sep) return '<div class="tn-sep" role="separator"></div>';
+      if (x.privacy) return '<button type="button" class="tn-item" data-privacy><b>🔒 Данные</b></button>';
+      const info = TAB_INFO[x.tab];
+      return `<button type="button" class="tn-item" data-go="${x.tab}"${x.tab === on ? ' aria-current="page"' : ''}><b>${info.icon} ${esc(info.label)}</b><small>${esc(info.note)}</small></button>`;
+    }).join('');
+    return `<div class="tn-group" data-tn="${g.id}"><button type="button" class="tn-btn" aria-expanded="false" aria-controls="tnMenu-${g.id}"${cur}>${esc(g.label)}${CARET}</button>`
+      + `<div class="tn-menu" id="tnMenu-${g.id}" hidden>${items}</div></div>`;
+  }).join('');
+  const box = $('topNav');
+  if (box.dataset.sig === html) return;
+  tnClose();
+  box.innerHTML = html;
+  box.dataset.sig = html;
+}
+
+// Заголовок раздела (ПК и телефон): плашка группы, название, строка «что это» — из TAB_INFO. На главной — свой (renderHome).
+function renderSecHead() {
+  const cur = currentTab();
+  const info = TAB_INFO[cur];
+  $('secHead').hidden = !info || cur === 'home';
+  if (!info || cur === 'home') return;
+  const g = E.NAV_GROUPS.find((x) => x.id === navGroupNow(cur));
+  $('secKick').textContent = g ? g.label : '';
+  $('secKick').hidden = !g;
+  $('secTitle').textContent = info.label;
+  $('secNote').textContent = info.note;
+  $('secNote').hidden = navOn(cur) !== cur; // чужой профиль: строка «Твои конкурсы…» не о нём
+}
+
+// Подвал на ПК: Качать, Сообщество, Справка — ссылками на разделы (без служебных).
+function renderFootNav() {
+  const html = E.navGroups(navTabsShown()).filter((g) => ['grow', 'community', 'help'].includes(g.id)).map((g) => {
+    const items = navItems(g).filter((x) => !x.sep && !(x.tab && NAV_STAFF.includes(x.tab))).map((x) => (x.privacy
+      ? '<li><button type="button" class="link-btn" data-privacy>🔒 Данные</button></li>'
+      : `<li><button type="button" class="link-btn" data-go="${x.tab}">${esc(TAB_INFO[x.tab].label)}</button></li>`)).join('');
+    return `<div class="foot-col"><span class="foot-h">${esc(g.label)}</span><ul>${items}</ul></div>`;
+  }).join('');
+  const box = $('footNav');
+  if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+}
+
+// Выпадашки: клик открывает и закрывает, мышь — открывает наведением (уход мыши закрывает, если не открыто кликом);
+// мимо и Esc закрывают; стрелки ходят по пунктам. Пункт — тот же data-go, что везде (делегирование на .wrap).
+const HOVER_MENU = window.matchMedia('(hover: hover) and (pointer: fine)');
+let tnTimer = 0;
+const tnMenuOf = (group) => group && group.querySelector('.tn-menu');
+function tnOpen(group, pinned) {
+  clearTimeout(tnTimer);
+  document.querySelectorAll('#topNav .tn-group').forEach((x) => { if (x !== group) tnShut(x); });
+  group.querySelector('.tn-btn').setAttribute('aria-expanded', 'true');
+  tnMenuOf(group).hidden = false;
+  if (pinned) group.dataset.pinned = '1';
+}
+function tnShut(group) {
+  group.querySelector('.tn-btn').setAttribute('aria-expanded', 'false');
+  tnMenuOf(group).hidden = true;
+  delete group.dataset.pinned;
+}
+function tnClose() {
+  clearTimeout(tnTimer);
+  document.querySelectorAll('#topNav .tn-group').forEach(tnShut);
+}
+const tnItems = (group) => [...group.querySelectorAll('.tn-item')];
+$('topNav').addEventListener('click', (e) => {
+  const btn = e.target.closest('.tn-btn');
+  if (btn) {
+    const group = btn.parentElement;
+    const open = btn.getAttribute('aria-expanded') === 'true';
+    if (open && group.dataset.pinned !== '1' && HOVER_MENU.matches) group.dataset.pinned = '1'; // открыто наведением — клик закрепляет
+    else if (open) tnShut(group);
+    else tnOpen(group, true);
+    return;
+  }
+  if (e.target.closest('.tn-item, .tn-link')) tnClose(); // переход — data-go, «Данные» — data-privacy (свои обработчики)
+});
+$('topNav').addEventListener('mouseover', (e) => {
+  const group = e.target.closest('.tn-group');
+  if (!group || !HOVER_MENU.matches) return;
+  clearTimeout(tnTimer);
+  if (tnMenuOf(group).hidden) tnOpen(group, false);
+});
+$('topNav').addEventListener('mouseout', (e) => {
+  const group = e.target.closest('.tn-group');
+  if (!group || group.contains(e.relatedTarget) || group.dataset.pinned === '1' || !HOVER_MENU.matches) return;
+  clearTimeout(tnTimer);
+  tnTimer = setTimeout(() => tnShut(group), 180);
+});
+$('topNav').addEventListener('keydown', (e) => {
+  const group = e.target.closest('.tn-group');
+  if (!group) return;
+  const items = tnItems(group);
+  const at = items.indexOf(e.target);
+  if (e.key === 'Escape') { tnShut(group); group.querySelector('.tn-btn').focus(); e.preventDefault(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+  e.preventDefault();
+  if (tnMenuOf(group).hidden) tnOpen(group, true);
+  let next;
+  if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = items.length - 1;
+  else if (at < 0) next = e.key === 'ArrowDown' ? 0 : items.length - 1;
+  else next = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  if (items[next]) items[next].focus();
+});
+// Фокус ушёл из группы (Tab дальше) — выпадашка закрывается.
+$('topNav').addEventListener('focusout', (e) => {
+  const group = e.target.closest('.tn-group');
+  if (group && !group.contains(e.relatedTarget) && e.relatedTarget) tnShut(group);
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#topNav .tn-group')) tnClose(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tnClose(); });
+
+// Подсказка в поле поиска: в широком поле «/» показан значком справа.
+const PC_WIDE = window.matchMedia('(min-width: 1000px)');
+const GS_HINT = { wide: 'Поиск: герои и игроки', narrow: $('gsInput').placeholder };
+function applyPcLayout() {
+  $('gsInput').placeholder = PC_WIDE.matches ? GS_HINT.wide : GS_HINT.narrow;
+}
+applyPcLayout();
+// Таблица влезает по ширине — метка .fits: на ПК у неё нет своей прокрутки вбок, и шапка прилипает к верху окна (CSS).
+// Не влезает — прокрутка вбок, как раньше. Следим за размером коробки и таблицы; новые таблицы ловит MutationObserver.
+function fitTable(box) {
+  const table = box.querySelector(':scope > table');
+  box.classList.toggle('fits', !!table && table.scrollWidth <= box.clientWidth + 1);
+}
+if (window.ResizeObserver && window.MutationObserver) {
+  const tableSize = new ResizeObserver((list) => list.forEach((e) => {
+    const box = e.target.classList.contains('table-box') ? e.target : e.target.parentElement;
+    if (box && box.classList.contains('table-box')) fitTable(box);
+  }));
+  const watchTables = (root) => root.querySelectorAll('.table-box').forEach((box) => {
+    const table = box.querySelector(':scope > table');
+    if (box.dataset.fitWatch === '1' && (!table || table.dataset.fitWatch === '1')) return;
+    box.dataset.fitWatch = '1';
+    tableSize.observe(box);
+    if (table) { table.dataset.fitWatch = '1'; tableSize.observe(table); }
+  });
+  watchTables(document);
+  new MutationObserver(() => watchTables(document.querySelector('.wrap'))).observe(document.querySelector('.wrap'), { childList: true, subtree: true });
+}
+if (PC_WIDE.addEventListener) PC_WIDE.addEventListener('change', applyPcLayout);
+else if (PC_WIDE.addListener) PC_WIDE.addListener(applyPcLayout); // старый Safari
 
 // Свой аватар в шапке: в Telegram — картинка, иначе значок. Нажатие — вкладка «Я».
 function renderMe() {
@@ -7164,7 +7793,8 @@ document.querySelectorAll('[data-me-btn]').forEach((b) => b.addEventListener('cl
   if (navGroupNow() === 'me') window.scrollTo({ top: 0, behavior: 'smooth' });
   else goGroup('me');
 }));
-$('subNav').addEventListener('click', (e) => { if (e.target.closest('[data-privacy]')) openPrivacy(); });
+// «🔒 Данные» — в полоске «Справки», в меню сбоку и в подвале на ПК.
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-privacy]')) openPrivacy(); });
 
 $('rankChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-rank]');
@@ -7446,7 +8076,7 @@ $('gsOpen').addEventListener('click', () => {
   $('gsOpen').setAttribute('aria-expanded', String(open));
   if (open) $('gsInput').focus(); else gsClose();
 });
-document.addEventListener('click', (e) => { if (!e.target.closest('#gSearch')) { gsClose(); if (window.matchMedia('(max-width: 760px)').matches) { $('gSearch').classList.remove('open'); $('gsOpen').setAttribute('aria-expanded', 'false'); } } });
+document.addEventListener('click', (e) => { if (!e.target.closest('#gSearch')) { gsClose(); if (window.matchMedia('(max-width: 999px)').matches) { $('gSearch').classList.remove('open'); $('gsOpen').setAttribute('aria-expanded', 'false'); } } });
 document.addEventListener('keydown', (e) => {
   if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target;
@@ -7790,6 +8420,17 @@ $('restoreRun').addEventListener('click', async () => {
 
 $('search').addEventListener('input', (e) => { state.search = e.target.value; renderTop(); });
 $('topMine').addEventListener('change', (e) => { state.mine = e.target.checked; writeStore('ani-top-mine', state.mine || null); renderTop(); });
+$('topViewChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-top-view]');
+  if (!b || b.dataset.topView === state.view) return;
+  state.view = b.dataset.topView === 'tiers' ? 'tiers' : 'table';
+  writeStore('ani-top-view', state.view === 'tiers' ? 'tiers' : null);
+  renderTop();
+});
+$('topTiers').addEventListener('click', (e) => {
+  const tile = e.target.closest('[data-row]');
+  if (tile) openCard(tile.dataset.row);
+});
 $('recSearch').addEventListener('input', (e) => { recState.search = e.target.value; renderRecords(); });
 $('recLines').addEventListener('input', recPreview);
 // Выбранный вручную ивент больше не подменяется узнанным по тексту; пустая строка возвращает автоподстановку.

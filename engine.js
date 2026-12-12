@@ -1486,8 +1486,12 @@
       const luck = pullLuck(pp, ctx.luckMin || 50);
       if (luck.value == null) put('lk', '—', `от ${ctx.luckMin || 50} круток`, '', 'profPulls');
       else {
-        const pct = Math.round((luck.value - 1) * 100);
-        put('lk', pct > 0 ? `+${pct}%` : pct < 0 ? `−${-pct}%` : '0%', '', pct > 0 ? 'good' : pct < 0 ? 'bad' : '', 'profPulls');
+        // Процент — среди игроков из pull-stats (ctx.pulls); сравнить не с кем — множитель, как раньше.
+        const diff = Math.round((luck.value - 1) * 100);
+        const tone = diff > 0 ? 'good' : diff < 0 ? 'bad' : '';
+        const pct = luckPercentile(ctx.pulls && ctx.pulls.players, pp, ctx.luckMin || 50);
+        if (pct == null) put('lk', luck.num, luck.note, tone, 'profPulls');
+        else put('lk', luckPctText(pct), `удачливее ${luckPctText(pct)} игроков · ${luck.num}`, tone, 'profPulls');
       }
       put('sx', `${spaced(pp.sss || 0)} / ${spaced(pp.ss || 0)}`, '', '', 'profPulls');
     }
@@ -1517,6 +1521,42 @@
     return out;
   }
 
+
+  // ---------- Значки профиля (tickets/profile-badges.md) ----------
+  // Только из данных сайта. ctx: contests — завершённые конкурсы игрока (playerProfile().contests: name, place, endedAt),
+  // titleList — titleProgress, own — { cards, sss }, pp — игрок в pull-stats, pulls — весь pull-stats, luckMin.
+  // → [{ code, icon, label, count, tip, tone }]; нет данных — [].
+  const BADGE_CARDS = [1000, 500];
+  const BADGE_SSS = 10;
+  const BADGE_PULLS = 1000;
+  const BADGE_LUCK = 90; // «Счастливчик» — верхние 10 %: удачливее 90 % игроков и больше
+  const badgeDate = (unix) => {
+    if (!unix) return '';
+    const d = new Date(unix * 1000 + 3 * 3600 * 1000); // дата по МСК
+    return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`;
+  };
+  function profileBadges(ctx) {
+    const { contests, titleList, own, pp, pulls } = ctx || {};
+    const out = [];
+    const add = (code, icon, label, count, tip, tone = '') => out.push({ code, icon, label, count, tip, tone });
+    const list = Array.isArray(contests) ? contests : [];
+    const when = (c) => badgeDate(c.endedAt || c.startedAt);
+    const wins = list.filter((c) => c.place === 1);
+    if (wins.length) add('win', '👑', 'Победитель', wins.length, `1-е место в конкурсе: ${wins.map((c) => `${c.name}${when(c) ? ` (${when(c)})` : ''}`).join(', ')}`, 'gold');
+    const pods = list.filter((c) => c.place === 2 || c.place === 3);
+    if (pods.length) add('podium', '🥉', 'Призёр', pods.length, `2–3 место в конкурсе: ${pods.map((c) => `${c.name} (${[`${c.place}-е`, when(c)].filter(Boolean).join(', ')})`).join(', ')}`, 'bronze');
+    const full = (titleList || []).filter((t) => t && t.done).map((t) => t.title);
+    if (full.length) add('title', '📚', 'Тайтл целиком', full.length, `Собран целиком: ${full.join(', ')}`);
+    const cards = (own && own.cards) || 0;
+    const step = BADGE_CARDS.find((n) => cards >= n);
+    if (step) add('cards', '🃏', `${step} карт`, 1, `Карт в коллекции: ${spaced(cards)}`);
+    const sss = (own && own.sss) || 0;
+    if (sss >= BADGE_SSS) add('sss', '🌟', `${BADGE_SSS} SSS`, 1, `SSS в коллекции: ${spaced(sss)}`);
+    if (pp && pp.pulls >= BADGE_PULLS) add('pulls', '🎰', `${BADGE_PULLS} круток`, 1, `Круток: ${spaced(pp.pulls)}`);
+    const pct = pp ? luckPercentile(pulls && pulls.players, pp, (ctx && ctx.luckMin) || 50) : null;
+    if (pct != null && pct >= BADGE_LUCK) add('luck', '🍀', 'Счастливчик', 1, `Удачливее, чем ${luckPctText(pct)} игроков`);
+    return out;
+  }
 
   // ---------- Любимые карты (tickets/fav-cards.md) ----------
   // До FAV_MAX карт или скинов, только подтверждённые ботом (cards.json → owners). Хранение: «код,кодS» (S в конце — скин;
@@ -1852,6 +1892,17 @@
     const note = value >= 1.05 ? 'везёт больше среднего' : value <= 0.95 ? 'везёт меньше среднего' : 'как в среднем';
     return { value, num, note, text: `${num} — ${note}` };
   }
+  // Удача процентом (tickets/luck-percent.md): доля других игроков с pulls >= min, у кого удача строго меньше, 0–100.
+  // Игрок без данных или не с кем сравнить — null. players — объект pull-stats (players) или список.
+  function luckPercentile(players, player, min = 50) {
+    const me = pullLuck(player, min).value;
+    if (me == null) return null;
+    const list = Array.isArray(players) ? players : Object.values(players || {});
+    const others = list.filter((p) => p !== player).map((p) => pullLuck(p, min).value).filter((v) => v != null);
+    if (!others.length) return null;
+    return Math.round((100 * others.filter((v) => v < me).length) / others.length);
+  }
+  const luckPctText = (pct) => `${pct}\u00a0%`;
 
   // Выпавшие герои игрока → id героев сайта. Сравнение по имени (normName) и рангу; если таких героев
   // несколько (разные аниме) или ни одного — пропуск.
@@ -2203,6 +2254,30 @@
     const rest = total - hero - skin;
     return { total, hero, skin, split: true, text: [...parts, rest ? `ещё ${rest}` : ''].filter(Boolean).join(' · ') };
   }
+  // ---------- Тир-лист «Топа» (tickets/tier-list.md) ----------
+  // Ряды по проценту «Побед всего»: граница — в верхний ряд. Процент берётся как в таблице (до десятых),
+  // чтобы «80,0 %» в таблице и ряд T0 не расходились.
+  const TOP_TIERS = [{ id: 'T0', min: 80 }, { id: 'T1', min: 60 }, { id: 'T2', min: 40 }, { id: 'T3', min: 20 }, { id: 'T4', min: -Infinity }];
+  function tierOf(wins) {
+    if (typeof wins !== 'number' || !Number.isFinite(wins)) return null;
+    const p = Math.round(wins * 1000) / 10;
+    return TOP_TIERS.find((t) => p >= t.min).id;
+  }
+  // rows — строки топа после фильтров; winsOf(row) → доля 0–1 или null. Все пять рядов (пустые тоже), внутри — по убыванию
+  // процента (равные — в прежнем порядке); строки без процента — ряд «—» в конце, только если такие есть.
+  function tierRows(rows, winsOf = (r) => r.wins) {
+    const out = TOP_TIERS.map((t) => ({ id: t.id, items: [] }));
+    const none = [];
+    (rows || []).forEach((r) => {
+      const id = tierOf(winsOf(r));
+      if (id) out.find((t) => t.id === id).items.push(r);
+      else none.push(r);
+    });
+    out.forEach((t) => { t.items = t.items.map((r, i) => [r, i]).sort((a, b) => winsOf(b[0]) - winsOf(a[0]) || a[1] - b[1]).map(([r]) => r); });
+    if (none.length) out.push({ id: '—', items: none });
+    return out;
+  }
+
   function rankRows(rows, cmp) {
     const sorted = rows.sort((a, b) => cmp(a, b) || String(a.name).localeCompare(String(b.name), 'ru'));
     return sorted.map((r, i) => ({ ...r, place: sorted.findIndex((x) => cmp(x, r) === 0) + 1 }));
@@ -2233,9 +2308,10 @@
 
     // Удача: как в профиле, от luckMin круток; «мало данных» не показывается.
     const min = (pulls && pulls.luckMin) || 50;
-    const luckRows = rankRows(pullPlayers.map(([id, p]) => ({ key: `id:${id}`, name: p.name || '', pulls: p.pulls || 0, luck: pullLuck(p, min) }))
+    // Значение — процент (tickets/luck-percent.md), порядок — по той же удаче; сравнить не с кем — множитель.
+    const luckRows = rankRows(pullPlayers.map(([id, p]) => ({ key: `id:${id}`, name: p.name || '', pulls: p.pulls || 0, luck: pullLuck(p, min), pct: luckPercentile(pulls.players, p, min) }))
       .filter((x) => x.luck.value != null), (a, b) => b.luck.value - a.luck.value)
-      .map((x) => ({ key: x.key, name: x.name, place: x.place, value: x.luck.num, note: `${x.luck.note} · круток ${x.pulls}` }));
+      .map((x) => ({ key: x.key, name: x.name, place: x.place, value: x.pct == null ? x.luck.num : luckPctText(x.pct), note: `${x.pct == null ? x.luck.note : x.luck.num} · круток ${x.pulls}` }));
 
     // Рекорды: первых мест по ивентам (лучший результат игрока в ивенте), затем мест в топ-3.
     const byRecord = new Map();
@@ -4224,8 +4300,9 @@
     PLAN_EVENTS, PLAN_RANKS, PLAN_STORM_RANKS, PLAN_FIRST_SEASON, planSeason, planSeasonOf, planSeasonShift, planLayout, planDates, planRangeText, planCell, planEmpty, planNormalize, planTitle, planKeyOf, planCheck, planFill, planEvents, planPostText, planParse,
     parseRecordLines, parseEventMessage, parsePlayerCell, periodEnd, recordLeaders, recordScore, recordPlayerKey, recordEventKey, playerRecords, cleanRecordName, sortRecordEvents,
     legendOwnerId, playerDirectory, playerProfile, hallOfFame, gameNickMap, playerMatches, resolvePlayerKey,
-    AVATAR_FIG_NAMES, AVATAR_COLORS, AVATAR_FIG_COLORS, avatarCode, parseAvatarCode, avatarSeedCode, avatarPreset, PROFILE_DEFAULTS, profileMap, profileOf, parseBpos, bposFrameH, profileStartCode, parseProfileCode, parseTiles, FAV_MAX, parseFav, favString, favStartCode, parseFavCode, favOwned, favConfirm, favCards, heroNameParts, favCandidates, profileTiles, TILE_LABELS, TILE_CODES, TILE_MAX,
-    pullScope, pullPlayer, pullLuck, pullHeroIds, pullAutoMark, packPullMarks, unpackPullMarks, cardImages, versionPic, cardOwned, cardSkinOnly, cardOwnedCounts, cardAutoMark, cardSkinOnlyMark, titleProgress, sortTitleProgress, titleSummary, confirmedHeroIds,
+    AVATAR_FIG_NAMES, AVATAR_COLORS, AVATAR_FIG_COLORS, avatarCode, parseAvatarCode, avatarSeedCode, avatarPreset, PROFILE_DEFAULTS, profileMap, profileOf, parseBpos, bposFrameH, profileStartCode, parseProfileCode, parseTiles, FAV_MAX, parseFav, favString, favStartCode, parseFavCode, favOwned, favConfirm, favCards, heroNameParts, favCandidates, profileTiles, profileBadges, TILE_LABELS, TILE_CODES, TILE_MAX,
+    pullScope, pullPlayer, pullLuck, luckPercentile, luckPctText, pullHeroIds, pullAutoMark, packPullMarks, unpackPullMarks, cardImages, versionPic, cardOwned, cardSkinOnly, cardOwnedCounts, cardAutoMark, cardSkinOnlyMark, titleProgress, sortTitleProgress, titleSummary, confirmedHeroIds,
+    TOP_TIERS, tierOf, tierRows,
     NAV_GROUPS, navGroups, navGroupOf, homeFeed, feedTime, plural, cardCounts, cardCatalog, artHunt, artQuery, ratings, cardCredits,
     STAT_TIERS, statsFor, statsSections, statsNote, sectionCaption, statsTableHtml, statsHtml, statsText,
     CLASS_ICONS, SKIN_MARK, EVENT_MARK, exportTitle, exportCaption, exportCells, exportMessages, exportHtml, exportArticles, exportNote, limitPlaces,
