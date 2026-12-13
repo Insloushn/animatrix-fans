@@ -10,7 +10,8 @@
   ];
   SUBS.splice(SUBS.findIndex(([id]) => id === 'cards'), 0, ['amulets', '🧿 Амулеты']); // tickets/amulets.md
   SUBS.splice(SUBS.findIndex(([id]) => id === 'cards'), 0, ['evolution', '✨ Эволюция']); // tickets/evolution-calc.md
-  const LOAD = { evolution: 'evolution', amulets: 'amulets', summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
+  SUBS.splice(SUBS.findIndex(([id]) => id === 'twins') + 1, 0, ['unknown', '❓ Чьи крутки']); // tickets/admin-unknown.md
+  const LOAD = { unknown: 'unknown', evolution: 'evolution', amulets: 'amulets', summary: 'summary', calendar: 'events', planner: 'planner', season: 'season', contest: 'contest', cards: 'cards', twins: 'twins', log: 'log' };
   const st = {
     sub: 'summary', data: {}, loading: '', error: '', expired: '', msg: null,
     form: null,          // календарь: { id, f: { title, start, end, time, every, ours, text }, preview, error }
@@ -23,6 +24,11 @@
     imp: { title: '', items: [], sources: [], replace: false, reading: false, error: '', done: 0, total: 0, result: null }, // «📦 Картинки тайтла»
     amul: { form: null, tiers: null, shop: null, post: false }, // «🧿 Амулеты»: форма амулета, пороги и магазин в правке, текст для Telegram
     evo: { rates: null, cell: { rank: 'SSS', level: '', cost: '' } }, // «✨ Эволюция»: ставки в правке, форма поправки ячейки
+    unk: { chat: '', q: {}, bound: {}, recount: false, poll: 0 }, // «❓ Чьи крутки»: чат, поиск игрока по нику, привязанные в этот раз
+    secs: { days: 7, data: {}, loading: 0, error: '' }, // «👁 Посещения»: разделы из GoatCounter за 7 / 30 дней (tickets/admin-sections.md)
+    showErrs: false,     // «Сводка»: последние ошибки под плиткой «Бот» (tickets/admin-health.md)
+    mem: { open: false, data: null, loading: false, error: '' }, // «Сводка»: снимок памяти по клику на «Память» (tickets/bot-memory.md)
+    topsPoll: 0,        // «Пересчитать топы»: опрос, пока идёт (tickets/admin-heroes.md, шаг 3)
     busy: false, poll: 0, previewTimer: 0,
   };
 
@@ -52,6 +58,8 @@
     st.loading = '';
     render();
     if (what === 'contest') pollRecount();
+    if (what === 'unknown') pollUnknown();
+    if (what === 'summary') loadTops();
   }
   // Действие: ответ бота — на месте (msg), введённое в форму не сбрасывается. Подтверждение — окно, потом тот же запрос с confirm.
   async function act(action, body, { where = st.sub, after } = {}) {
@@ -71,9 +79,11 @@
       if (st.sheet && st.sheet.kind === 'banner' && res.hist) st.sheet.data = res;
       if (st.sheet && st.sheet.kind === 'tags' && res.twins) st.sheet.data = res;
       if (res.pairs) st.data.twins = { pairs: res.pairs };
+      if (res.job && res.chats) st.data.unknown = pick(res, ['chats', 'contest', 'job']);
       if (res.planner) setPlanner(res.planner);
       if (res.rows && res.amulets) st.data.amulets = res;
       if (res.rates && res.cells) st.data.evolution = res;
+      if (res.progress !== undefined && res.enabled !== undefined) st.data.tops = pick(res, ['enabled', 'runner', 'job', 'progress']);
       if (res.ok && after) after(res);
       if (res.ok) freshSite(); // сайт — следом за ботом
     } catch (e) {
@@ -83,6 +93,8 @@
       render();
     }
     if (res && res.contest !== undefined) pollRecount();
+    if (res && res.job) pollUnknown();
+    if (res && res.progress !== undefined) pollTops();
     return res;
   }
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
@@ -92,6 +104,31 @@
       if (typeof botFiles !== 'undefined') botFiles.at = 0;
       if (typeof refreshBotFiles === 'function') refreshBotFiles();
     }, 2500);
+  }
+
+  // «❓ Чьи крутки»: поиск идёт у бота в фоне — пока он идёт и раздел открыт, спрашиваем раз в 3 секунды.
+  function pollUnknown() {
+    clearTimeout(st.unk.poll);
+    const d = st.data.unknown;
+    if (!d || !d.job.running || st.sub !== 'unknown' || $('view-admin').hidden) return;
+    st.unk.poll = setTimeout(async () => {
+      try { st.data.unknown = await call('unknown'); } catch (e) { st.error = e.message; }
+      render();
+      pollUnknown();
+    }, 3000);
+  }
+
+  // «Пересчитать топы» (tickets/admin-heroes.md, шаг 3): идёт около часа в отдельной службе — пока идёт и открыта «Сводка», раз в 10 секунд.
+  const topsActive = (t) => !!(t && t.job && (t.job.state === 'running' || t.job.state === 'built'));
+  async function loadTops() {
+    try { st.data.tops = await call('tops'); } catch (e) { st.data.tops = { error: e.message }; }
+    render();
+    pollTops();
+  }
+  function pollTops() {
+    clearTimeout(st.topsPoll);
+    if (!topsActive(st.data.tops) || st.sub !== 'summary' || $('view-admin').hidden) return;
+    st.topsPoll = setTimeout(loadTops, 10000);
   }
 
   // Пересчёт идёт в фоне у бота: пока он идёт и открыт «Конкурс», спрашиваем раз в 3 секунды.
@@ -115,6 +152,68 @@
   const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} мин назад` : m < 48 * 60 ? `${Math.round(m / 60)} ч назад` : `${Math.round(m / 1440)} дн назад`; };
   const msgHtml = (where) => (st.msg && st.msg.where === where ? `<p class="adm-msg ${st.msg.ok ? 'ok' : 'bad'}" role="status">${h(st.msg.text).replace(/\n/g, '<br>')}</p>` : '');
   const tile = (label, value, sub, go) => `<button type="button" class="stat-tile adm-tile" ${go ? `data-adm-sub="${go}"` : 'disabled'}><span class="small muted">${label}</span><b>${value}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}</button>`;
+  // «Состояние» (tickets/admin-health.md): МБ и ГБ по-русски, ⚠️ — от 80 % предела памяти и меньше 1 ГБ диска.
+  const mb = (bytes) => fmt(Math.round(bytes / 1048576));
+  const gb = (bytes) => { const g = bytes / 1073741824; return `${g < 10 ? g.toFixed(1).replace('.', ',').replace(/,0$/, '') : fmt(Math.round(g))} ГБ`; };
+  function healthTiles(hl) {
+    const m = hl.memory;
+    const d = hl.disk;
+    const warnMem = m && m.limit && m.rss >= 0.8 * m.limit;
+    const memBtn = (label, value, sub) => `<button type="button" class="stat-tile adm-tile" data-adm-mem aria-expanded="${!!st.mem.open}"><span class="small muted">${label} · ${st.mem.open ? 'спрятать ▴' : 'подробно ▾'}</span><b>${value}</b><span class="small muted">${sub}</span></button>`;
+    return `${m ? memBtn('Память', `${warnMem ? '⚠️ ' : ''}${mb(m.rss)} МБ${m.limit ? ` из ${mb(m.limit)}` : ''}`, `пик за сутки ${mb(m.peak)} МБ`) : ''}
+      ${d ? tile('Диск', `${d.free < 1073741824 ? '⚠️ ' : ''}свободно ${gb(d.free)}`, 'раздел с данными бота', '') : ''}`;
+  }
+  // Плитка «Бот»: по нажатию — последние ошибки (время и первая строка), ещё раз — спрятать.
+  function botTile(hl) {
+    const sub = `ошибок за сутки: ${hl.errors === null || hl.errors === undefined ? '—' : fmt(hl.errors)} · версия ${hl.version ? h(hl.version) : '—'}`;
+    const can = Array.isArray(hl.recentErrors);
+    return `<button type="button" class="stat-tile adm-tile" ${can ? `data-adm-errs aria-expanded="${!!st.showErrs}"` : 'disabled'}><span class="small muted">Бот${can ? ` · ${st.showErrs ? 'спрятать ошибки ▴' : 'последние ошибки ▾'}` : ''}</span><b>${hl.startedAt ? `с ${mskTime(hl.startedAt)}` : '—'}</b><span class="small muted">${sub}</span></button>`;
+  }
+  function errorsHtml(hl) {
+    if (!st.showErrs || !Array.isArray(hl.recentErrors)) return '';
+    return `<article class="card adm-errs"><h2>Последние ошибки</h2>${hl.recentErrors.length
+      ? `<ul class="adm-list">${hl.recentErrors.map((x) => `<li><span>${h(x.text)}</span><span class="small muted">${mskTime(x.at)}</span></li>`).join('')}</ul>`
+      : '<p class="small muted">С запуска ошибок нет.</p>'}</article>`;
+  }
+  // «Память» подробно (tickets/bot-memory.md): МБ процесса и службы, размеры структур, по часам — что растёт.
+  function memHtml() {
+    const mm = st.mem;
+    if (!mm.open) return '';
+    if (mm.loading && !mm.data) return '<article class="card adm-errs"><h2>Память</h2><p class="small muted">Загружаю…</p></article>';
+    if (mm.error) return `<article class="card adm-errs"><h2>Память</h2><p class="adm-msg bad">${h(mm.error)}</p></article>`;
+    const d = mm.data || {};
+    const s = d.now;
+    if (!s) return '<article class="card adm-errs"><h2>Память</h2><p class="small muted">Бот не прислал снимок (старая версия бота).</p></article>';
+    const n = (v) => (v === null || v === undefined ? '—' : fmt(v));
+    const row = (a, b) => `<li><span>${h(a)}</span><span class="small muted">${b}</span></li>`;
+    const head = [
+      row('Процесс (rss)', `${n(s.rss)} МБ`),
+      row('Куча V8: занято / выделено', `${n(s.heapUsed)} / ${n(s.heapTotal)} МБ`),
+      row('Вне кучи (external / arrayBuffers)', `${n(s.external)} / ${n(s.arrayBuffers)} МБ`),
+      row('Предел кучи V8', `${n(s.heapLimit)} МБ`),
+      ...(s.svc !== null || s.swap !== null ? [row('Служба (cgroup) / swap', `${n(s.svc)} / ${n(s.swap)} МБ`)] : []),
+    ].join('');
+    const sizes = (s.sizes || []).map((x) => row(x.name, n(x.n))).join('');
+    const res = (s.resources || []).map((x) => `${h(x.name)} ${n(x.n)}`).join(' · ');
+    const hours = (d.hours || []).map((x) => row(mskTime(x.at), `rss ${n(x.rss)} · куча ${n(x.heapUsed)}/${n(x.heapTotal)} · ext ${n(x.external)}${x.swap !== null && x.swap !== undefined ? ` · swap ${n(x.swap)}` : ''}`)).join('');
+    return `<article class="card adm-errs"><h2>Память · ${mskTime(s.at)}</h2>
+      <ul class="adm-list">${head}</ul>
+      ${sizes ? `<h3>Размеры (записей)</h3><ul class="adm-list">${sizes}</ul>` : ''}
+      ${res ? `<p class="small muted">Ресурсы процесса: ${res}</p>` : ''}
+      <h3>По часам, МБ</h3>${hours ? `<ul class="adm-list">${hours}</ul>` : '<p class="small muted">Первый замер — через 5 минут после запуска, дальше раз в час.</p>'}
+    </article>`;
+  }
+  async function toggleMem() {
+    const mm = st.mem;
+    mm.open = !mm.open;
+    if (!mm.open) { render(); return; }
+    mm.loading = true;
+    mm.error = '';
+    render();
+    try { mm.data = await call('memory'); } catch (e) { mm.error = e.message; }
+    mm.loading = false;
+    render();
+  }
   const busy = () => (st.busy ? ' disabled' : '');
 
   function summaryHtml() {
@@ -130,10 +229,43 @@
       ${tile('Банк сезона', d.bank ? `${fmt(d.bank.bank)} 💎` : '—', d.bank ? h(d.bank.season) : 'нет сезона в календаре', 'season')}
       ${tile('Посещения', d.visits ? `${fmt(d.visits.today)} сегодня` : '—', d.visits ? `${fmt(d.visits.week)} за 7 дней` : '', 'visits')}
       ${tile('Замены картинок', fmt(d.offers || 0), d.offers ? 'ждут решения' : 'очередь пуста', 'cards')}
-      ${tile('Бот', hl.startedAt ? `с ${mskTime(hl.startedAt)}` : '—', `ошибок за сутки: ${hl.errors === null || hl.errors === undefined ? '—' : fmt(hl.errors)}`, '')}
+      ${botTile(hl)}
+      ${healthTiles(hl)}
       ${tile('Внешняя копия', off && off.okAt ? ago(off.okAt) : 'ещё не было', off && off.fails ? `⚠️ неудачных подряд: ${off.fails}` : off && off.okAt ? `удачно, ${mskTime(off.okAt)}` : '', '')}
       ${tile('Ночная копия', bk ? (bk.ok ? ago(bk.at) : '⚠️ ошибка') : 'нет данных', bk ? mskTime(bk.at) : 'на сервере ~/backups', '')}
-    </div>`;
+    </div>${errorsHtml(hl)}${memHtml()}
+    <article class="card"><h2>🗂 База героев</h2><p class="small muted">Тайтлы, герои, скины, сезоны, переименования — тот же редактор, что на странице claude.ai, но база на сервере. Правки сохраняются сразу; на сайт — после «Пересчитать топы» (около часа).</p>
+      <div class="tools"><a class="btn mini" href="?base=1">Открыть редактор</a>${topsButton()}</div>${topsHtml()}${msgHtml('tops')}</article>`;
+  }
+
+  // «Пересчитать топы»: состояние сборки на сервере.
+  const span = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 90 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+  function topsButton() {
+    const t = st.data.tops;
+    if (!t || t.error || !t.enabled) return '';
+    if (t.job && t.job.state === 'running') return `<button class="btn ghost mini" data-adm-do="tops_stop"${busy()}>⏹ Остановить пересчёт</button>`;
+    return `<button class="btn mini" data-adm-do="tops_build"${busy()}${topsActive(t) ? ' disabled' : ''}>🔁 Пересчитать топы</button>`;
+  }
+  function topsHtml() {
+    const t = st.data.tops;
+    if (!t) return '';
+    if (t.error) return `<p class="small muted">Пересчёт топов: ${h(t.error)}</p>`;
+    if (!t.enabled) return '<p class="small muted">Пересчёт топов на сервере выключен: data.json собирается на ноутбуке из «Скачать файл для сайта».</p>';
+    const j = t.job;
+    const p = t.progress;
+    if (!j) return '<p class="small muted">Топы на сервере ещё не пересчитывались.</p>';
+    const counts = (c) => (c ? `тайтлов ${fmt(c.titles)}, героев ${fmt(c.heroes)}, сезонов ${fmt(c.seasons)}` : '');
+    if (j.state === 'running') {
+      const where = p ? `${p.pct}%${p.view ? ` · ${h(p.view)} (${fmt(p.viewAt + 1)} из ${fmt(p.views)})` : ''}${p.etaMs ? ` · осталось ≈ ${span(p.etaMs)}` : ''}` : 'служба сборки запускается…';
+      return `<p class="small" role="status">⏳ Идёт пересчёт с ${mskTime(j.startedAt)}: ${where}</p><progress max="100" value="${p ? p.pct : 0}"></progress>`;
+    }
+    if (j.state === 'built') return `<p class="small" role="status">📤 Посчитано, кладу data.json на сайт…${j.error ? ` ${h(j.error)}` : ''}</p>`;
+    if (j.state === 'published') {
+      const pub = j.published || {};
+      return `<p class="small">✅ Топы выложены ${mskTime(pub.at)} (${ago(pub.at)}): ${counts(pub.counts)}; считалось ${span(Date.parse(j.builtAt || pub.at) - Date.parse(j.startedAt))}${pub.peakRss ? `, пик памяти ${fmt(Math.round(pub.peakRss / 1048576))} МБ` : ''}.${pub.prev ? ' Прежний файл — data.prev.json.' : ''}</p>`;
+    }
+    if (j.state === 'stopped') return `<p class="small muted">Пересчёт остановлен ${mskTime(j.finishedAt)}. На сайте — прежний data.json.</p>`;
+    return `<p class="adm-msg bad">⚠️ Пересчёт ${mskTime(j.startedAt)}: ${h(j.error || 'не удался')}</p>`;
   }
 
   // ---------- Календарь ----------
@@ -707,6 +839,108 @@
       </article>`;
   }
 
+  // ---------- Разделы сайта из GoatCounter (tickets/admin-sections.md) ----------
+  // Путь раздела → название по TAB_INFO страницы; все /hero/… — одна строка «Карточка героя», /player — «Профиль».
+  function secKey(path) {
+    const p = String(path || '');
+    if (p.startsWith('/hero/')) return 'card';
+    if (p === '/player') return 'profile';
+    return p.replace(/^\//, '');
+  }
+  function secRows(rows) {
+    const info = typeof TAB_INFO !== 'undefined' ? TAB_INFO : {};
+    const by = new Map();
+    rows.forEach((r) => {
+      const key = secKey(r.path);
+      const known = Object.prototype.hasOwnProperty.call(info, key);
+      const id = known ? `tab:${key}` : r.path;
+      if (!by.has(id)) by.set(id, { label: known ? `${info[key].icon} ${info[key].label}` : r.path, path: known && key === 'card' ? '/hero/…' : r.path, count: 0, daily: r.daily.map(() => 0) });
+      const x = by.get(id);
+      x.count += r.count;
+      r.daily.forEach((v, i) => { x.daily[i] += v; });
+    });
+    return [...by.values()].sort((a, b) => b.count - a.count);
+  }
+  async function loadSections(days = st.secs.days) {
+    st.secs.loading = days;
+    st.secs.error = '';
+    render();
+    try { st.secs.data[days] = await call(`sections?days=${days}`); } catch (e) { st.secs.error = e.message; }
+    st.secs.loading = 0;
+    render();
+  }
+  function sectionsHtml() {
+    const sc = st.secs;
+    const d = sc.data[sc.days];
+    if (!d && !sc.loading && !sc.error) setTimeout(() => loadSections(), 0);
+    const chips = [7, 30].map((n) => `<button class="chip" data-adm-do="sections_days" data-days="${n}" aria-pressed="${sc.days === n}">${n} дней</button>`).join('');
+    let body = '<p class="small muted">Загружаю…</p>';
+    if (sc.error) body = `<p class="adm-msg bad">Не получилось: ${h(sc.error)}</p>`;
+    else if (d && d.off) return '<article class="card"><h2>📊 Разделы</h2><p class="small muted">Нет ключа GoatCounter — см. <code>docs/goatcounter-key.md</code>.</p></article>';
+    else if (d && d.error === 'later') body = '<p class="small muted">GoatCounter просит подождать — попробуй позже.</p>';
+    else if (d && d.error === 'key') body = '<p class="adm-msg bad">GoatCounter не принял ключ: проверь GOATCOUNTER_TOKEN (права — чтение статистики), см. <code>docs/goatcounter-key.md</code>.</p>';
+    else if (d && d.error) body = `<p class="adm-msg bad">GoatCounter не ответил${d.status ? ` (${h(d.status)})` : ''}.</p>`;
+    else if (d) {
+      const rows = secRows(d.rows || []);
+      const bars = (daily) => { const max = Math.max(1, ...daily); return `<span class="adm-spark" aria-hidden="true">${daily.map((v, i) => `<i style="height:${v ? Math.max(8, Math.round((v / max) * 100)) : 0}%" title="${h((d.days || [])[i] || '')}: ${v}"></i>`).join('')}</span>`; };
+      body = rows.length ? `<p class="small">Открытий разделов: <b>${fmt(d.total)}</b> за ${d.period} дней</p>
+        <div class="table-box"><table class="m-rows adm-secs"><thead><tr><th class="left">Раздел</th><th>Открытий</th><th class="left">По дням</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td class="left m-main" title="${h(r.path)}">${h(r.label)}</td><td class="m-side">${fmt(r.count)}</td><td class="left m-meta">${bars(r.daily)}</td></tr>`).join('')}</tbody></table></div>
+        ${d.more ? '<p class="small muted">Показаны 100 самых частых путей GoatCounter.</p>' : ''}` : '<p class="small muted">За этот срок открытий нет.</p>';
+    }
+    return `<article class="card"><div class="card-head"><h2>📊 Разделы за ${sc.days} дней</h2><div class="chips">${chips}</div></div>${body}
+      <p class="small muted">Из GoatCounter: сколько раз открывали раздел, без привязки к игроку. Обновляется раз в 10 минут.</p></article>`;
+  }
+
+  // ---------- ❓ Чьи крутки (tickets/admin-unknown.md): крутки чата без игрока → «это игрок X» ----------
+  // Привязка — то же действие, что «🎲 Конкурс» → «Привязать» (contest_nick = /contest_nick ник ID), с записью в журнал.
+  function unkHits(nick) {
+    const q = String(st.unk.q[nick] || '').trim();
+    if (!q) return '';
+    const list = typeof playerDir === 'function' ? playerDir().filter((p) => p.id) : [];
+    const byId = /^\d{3,20}$/.test(q);
+    let hits = byId ? list.filter((p) => String(p.id).startsWith(q)) : list.filter((p) => E.playerMatches(p, E.normName(q)));
+    if (byId && q.length >= 5 && !hits.some((p) => String(p.id) === q)) hits = [{ id: q, name: `ID ${q}` }, ...hits];
+    hits = hits.slice(0, 5);
+    const nameOf = (p) => (typeof shownName === 'function' ? shownName(`id:${p.id}`, p.name) : p.name);
+    return hits.length ? `<ul class="adm-list adm-hits">${hits.map((p) => `<li><span>${h(nameOf(p))} <span class="small muted">(${h(p.id)})</span></span><button class="btn ghost mini" data-adm-do="unknown_bind" data-nick="${h(nick)}" data-id="${h(p.id)}" data-name="${h(nameOf(p))}" ${busy()}>Привязать</button></li>`).join('')}</ul>`
+      : '<p class="small muted">Никого не нашёл. Можно ввести Telegram ID целиком.</p>';
+  }
+  function unknownHtml() {
+    const d = st.data.unknown;
+    if (!d) return '';
+    const job = d.job || {};
+    const r = job.result;
+    if (!st.unk.chat) st.unk.chat = (job.chat && job.chat.id) || (d.chats[0] && d.chats[0].id) || '';
+    const link = (id) => (r && r.linkBase ? `<a href="${h(r.linkBase + id)}" target="_blank" rel="noopener">${h(id)}</a>` : h(id));
+    const group = (g) => {
+      const bound = st.unk.bound[g.nick];
+      let tail = '';
+      if (bound) tail = `<p class="small">✅ Привязан к ${h(bound)}</p>`;
+      else if (!g.bindable) tail = '<p class="small muted">Ника в сообщении нет — привязать нечего.</p>';
+      else if (d.contest) tail = `<label class="field">Игрок (ник, имя или Telegram ID)<input data-adm-unk-q="${h(g.nick)}" value="${h(st.unk.q[g.nick] || '')}" placeholder="ник или 123456789" autocomplete="off"></label><div data-adm-unk-hits="${h(g.nick)}">${unkHits(g.nick)}</div>`;
+      return `<li class="adm-unk-row"><p><b>${h(g.nick)}</b> — ${fmt(g.count)} ${E.plural(g.count, 'крутка', 'крутки', 'круток')}${g.ids.length ? ` · ${g.ids.map(link).join(', ')}${g.count > g.ids.length ? ' …' : ''}` : ''}</p>${tail}</li>`;
+    };
+    let out = '';
+    if (job.running) out = `<p class="small">⏳ Ищу в «${h(job.chat ? job.chat.title : '')}» с ${mskTime(job.startedAt)}…</p>`;
+    else if (job.error) out = `<p class="adm-msg bad">Не получилось: ${h(job.error)}</p>`;
+    else if (r) {
+      out = `<p>«${h(job.chat ? job.chat.title : '')}»: <b>${fmt(r.total)}</b> ${E.plural(r.total, 'крутка', 'крутки', 'круток')} без игрока, ников: ${fmt(r.groups.length)}${r.missing ? ` · не найдено сообщений: ${fmt(r.missing)}` : ''} <span class="small muted">(${mskTime(job.finishedAt)})</span></p>
+        ${r.groups.length ? `<ul class="adm-list adm-unk">${r.groups.map(group).join('')}</ul>` : '<p class="small muted">Круток без игрока нет ✅</p>'}`;
+    }
+    return `${msgHtml('unknown')}
+      <article class="card"><h2>❓ Чьи крутки</h2>
+        <div class="row">
+          <label class="field">Чат статистики<select data-adm-unk="chat">${d.chats.map((c) => `<option value="${h(c.id)}" ${c.id === st.unk.chat ? 'selected' : ''}>${h(c.title)}${c.on ? '' : ' (выключен)'} · круток ${fmt(c.pulls)}</option>`).join('')}</select></label>
+          <button class="btn" data-adm-do="unknown_find"${job.running || st.busy || !d.chats.length ? ' disabled' : ''}>${job.running ? 'Ищу…' : 'Найти'}</button>
+        </div>
+        <p class="small muted">Как /stats_unknown: тексты сообщений бот читает у Telegram под аккаунтом — поэтому только по кнопке и по одному поиску за раз. Ссылки — на первые 3 сообщения.</p>
+        ${d.contest ? '' : '<p class="small muted">Привязать ник можно только пока идёт конкурс — как /contest_nick. Сейчас конкурса нет: список можно смотреть.</p>'}
+        ${out}
+        ${st.unk.recount ? `<div class="actions"><button class="btn ghost" data-adm-do="unknown_recount"${busy()}>🔎 Пересчитать конкурс, чтобы прошлые крутки перешли</button></div>` : ''}
+      </article>`;
+  }
+
   // ---------- 🧿 Амулеты (tickets/amulets.md) ----------
   const AM_FIELDS = [['name', 'Название', 'text', 'Ядро Диаблоса'], ['emoji', 'Эмодзи', 'text', '🩸'], ['release', '№ выхода', 'number', '18'], ['bm', '💥 БМ (1 ур.)', 'number', '550000'], ['hp', '❤️ ЖВ (1 ур.)', 'number', '900000'], ['cost', '🧊 Крио', 'number', '500']];
   const amEmpty = (d) => ({ id: '', name: '', emoji: '', release: String(Math.max(0, ...d.amulets.map((a) => a.release)) + 1), bm: '', hp: '', cost: '', tier: 'auto' });
@@ -796,7 +1030,7 @@
   function logHtml() {
     const d = st.data.log;
     if (!d) return '';
-    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь', amulet_save: '🧿 Амулет', amulet_del: '🗑 Амулет', amulet_tiers: '🧿 Пороги тиров', amulet_shop: '🛒 Магазин амулетов', evo_rates: '✨ Ставки синтеза', evo_cell: '✨ Ячейка синтеза' };
+    const names = { event_add: '📅 Событие', event_edit: '✏️ Событие', event_del: '🗑 Событие', bank_add: '💎 Банк', season_shares: '% Доли', events_remind: '📅 Напоминания', season_end: '🏁 Итоги сезона', contest_stop: '🏁 Стоп конкурса', contest_cancel: '🚫 Отмена конкурса', contest_recount: '🔎 Пересчёт', contest_end: '⏰ Конец конкурса', contest_nick: '🔗 Ник', contest_unnick: '✂️ Ник', card_del: '🗑 Картинка', cards_artonly: '🎨 Только арт', card_gray_fix: '⬜ Серые карты', cards_import: '📦 Картинки тайтла', offer_decide: '🔄 Замена', banner_remove: '🖼 Баннер', tag_set: '🏷 Тег', tag_del: '🏷 Тег снят', twin_set: '🔗 Твинк', twin_del: '✂️ Твинк', twin_no: '🙅 Не твинк', planner_import: '📅 Расписание из текста', planner_publish: '📅 Расписание в календарь', amulet_save: '🧿 Амулет', amulet_del: '🗑 Амулет', amulet_tiers: '🧿 Пороги тиров', amulet_shop: '🛒 Магазин амулетов', evo_rates: '✨ Ставки синтеза', evo_cell: '✨ Ячейка синтеза', unknown_find: '❓ Чьи крутки: поиск' };
     return d.log.length ? `<article class="card"><h2>Последние действия</h2><ul class="adm-list">${d.log.map((x) => `<li><span><b>${h(names[x.action] || x.action)}</b>${x.what ? ` — ${h(x.what)}` : ''}</span><span class="small muted">${mskTime(x.at)}</span></li>`).join('')}</ul><p class="small muted">Только действия из панели; команды бота — в его журнале.</p></article>` : '<p class="empty">Действий из панели ещё не было.</p>';
   }
 
@@ -804,11 +1038,11 @@
     if (st.sub === 'records') {
       return `<article class="card"><h2>🥇 Рекорды игроков</h2><p class="small muted">Итоги ивентов вносятся в разделе «Рекорды игроков»: вставь сообщение бота «Итоги прошлого события» — у игроков появится сразу. Пересылка итогов в личку бота работает как раньше.</p><div class="actions"><button class="btn" data-go="records">Открыть рекорды</button></div></article>`;
     }
-    if (st.sub === 'visits') return '<article class="card"><div class="card-head"><h2>👁 Посещения</h2><div class="actions"><button class="btn ghost mini" data-visits-load>Обновить</button></div></div><div id="visitsOut"></div></article>';
+    if (st.sub === 'visits') return sectionsHtml() + '<article class="card"><div class="card-head"><h2>👁 Посещения</h2><div class="actions"><button class="btn ghost mini" data-visits-load>Обновить</button></div></div><div id="visitsOut"></div></article>';
     const what = LOAD[st.sub];
     if (st.loading === st.sub && !st.data[what]) return '<p class="small muted">Загружаю…</p>';
     if (st.error && !st.data[what]) return `<p class="adm-msg bad">Не получилось: ${h(st.error)}</p><div class="actions"><button class="btn ghost" data-adm-do="reload">Ещё раз</button></div>`;
-    return { evolution: evolutionHtml, amulets: amuletsHtml, summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, log: logHtml }[st.sub]();
+    return { evolution: evolutionHtml, amulets: amuletsHtml, summary: summaryHtml, calendar: calendarHtml, planner: plannerHtml, season: seasonHtml, contest: contestHtml, cards: cardsHtml, twins: twinsHtml, unknown: unknownHtml, log: logHtml }[st.sub]();
   }
 
   // Окна поверх страницы (✏️ карты и баннера, «Точно?») — в своём слое: раздел «Админ» может быть закрыт.
@@ -825,7 +1059,7 @@
     const box = $('adminOut');
     if (!box || $('view-admin').hidden) return;
     const focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
-    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import', 'data-adm-am', 'data-adm-amt', 'data-adm-shop', 'data-adm-evr', 'data-adm-evc'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
+    const key = focus && ['data-adm-ev', 'data-adm-bank', 'data-adm-share', 'data-adm-end', 'data-adm-nick', 'data-adm-plan', 'data-adm-rank', 'data-adm-storm', 'data-adm-import', 'data-adm-am', 'data-adm-amt', 'data-adm-shop', 'data-adm-evr', 'data-adm-evc', 'data-adm-unk-q'].map((a) => (focus.hasAttribute(a) ? `[${a}="${focus.getAttribute(a)}"]` : '')).join('');
     const pos = focus && typeof focus.selectionStart === 'number' ? focus.selectionStart : null;
     const visits = st.sub === 'visits' ? $('visitsOut') : null;
     box.innerHTML = `<div class="adm-head"><h1>⚙️ Админ</h1><button class="btn ghost mini" data-adm-do="reload"${st.loading ? ' disabled' : ''} aria-label="Обновить">↻</button></div>
@@ -888,6 +1122,12 @@
       const btn = document.querySelector('#adminOut [data-adm-do="season_shares"]');
       if (btn) btn.disabled = sum !== 100 || st.busy;
     } else if (t.dataset.admEnd) st.end[t.dataset.admEnd] = t.value;
+    else if (t.dataset.admUnk === 'chat') st.unk.chat = t.value;
+    else if (t.dataset.admUnkQ !== undefined) {
+      st.unk.q[t.dataset.admUnkQ] = t.value;
+      const box = document.querySelector(`#adminOut [data-adm-unk-hits="${CSS.escape(t.dataset.admUnkQ)}"]`);
+      if (box) box.innerHTML = unkHits(t.dataset.admUnkQ);
+    }
     else if (t.dataset.admNick === 'nick') st.nick.nick = t.value;
     else if (t.dataset.admNick === 'id') st.nick.id = t.value.trim();
     else if (t.dataset.admNick === 'pick') { st.nick.id = t.value; render(); }
@@ -939,6 +1179,7 @@
   async function onAction(btn) {
     const what = btn.dataset.admDo;
     if (what === 'reload' && st.sub === 'planner') await planSave();
+    if (what === 'reload' && st.sub === 'visits') { st.secs.data = {}; st.secs.error = ''; } // разделы — заново (у бота кэш 10 минут)
     if (what === 'reload') { st.expired = ''; if (LOAD[st.sub]) load(); else render(); return; }
     if (what === 'event_new') { st.form = { id: '', f: emptyEvent(), preview: null }; st.msg = null; render(); return; }
     if (what === 'event_close') { st.form = null; st.msg = null; render(); return; }
@@ -1094,9 +1335,18 @@
     if (what === 'events_remind') { await act('events_remind', { on: btn.checked }, { where: 'remind' }); return; }
     if (what === 'season_end') { await act('season_end', { id: st.data.season.end.id }, { where: 'end' }); return; }
     if (what === 'contest_stop' || what === 'contest_cancel') { await act(what, {}, { where: 'contest' }); return; }
+    if (what === 'tops_build' || what === 'tops_stop') { await act(what, {}, { where: 'tops' }); return; }
     if (what === 'contest_recount') { st.recountHint = false; await act('contest_recount', {}, { where: 'contest', after: markRecount }); return; }
     if (what === 'recount_apply') { await act('contest_recount', { apply: true }, { where: 'contest', after: markRecount }); return; }
     if (what === 'contest_end') { await act('contest_end', { date: st.end.date, time: st.end.time }, { where: 'end' }); return; }
+    if (what === 'sections_days') { st.secs.days = Number(btn.dataset.days) === 30 ? 30 : 7; if (st.secs.data[st.secs.days]) render(); else loadSections(); return; }
+    if (what === 'unknown_find') { await act('unknown_find', { chat: st.unk.chat }, { where: 'unknown', after: () => { st.unk.bound = {}; st.unk.q = {}; } }); return; }
+    if (what === 'unknown_bind') {
+      const { nick, id, name } = btn.dataset;
+      await act('contest_nick', { nick, id }, { where: 'unknown', after: () => { st.unk.bound[nick] = `${name} (${id})`; st.unk.q[nick] = ''; st.unk.recount = true; } });
+      return;
+    }
+    if (what === 'unknown_recount') { st.unk.recount = false; st.recountHint = false; openSub('contest'); await act('contest_recount', {}, { where: 'contest', after: markRecount }); return; }
     if (what === 'contest_nick') {
       await act('contest_nick', { nick: st.nick.nick, id: st.nick.id }, { where: 'nick', after: () => { st.nick = { nick: '', id: '' }; st.recountHint = true; } });
       return;
@@ -1139,7 +1389,7 @@
   document.addEventListener('input', onInput);
   document.addEventListener('change', (e) => {
     const d = e.target.dataset;
-    if (d && (d.admNick === 'pick' || d.admTag === 'color')) onInput(e);
+    if (d && (d.admNick === 'pick' || d.admTag === 'color' || d.admUnk === 'chat')) onInput(e);
     if (d && (d.admPlan || d.admRank || d.admStorm) && e.target.closest && e.target.closest('#adminOut')) onPlanChange(e.target);
     if (d && d.admImp && e.target.closest && e.target.closest('#adminOut')) onImpChange(e.target);
     if (d && d.admShop && e.target.tagName === 'SELECT' && e.target.closest && e.target.closest('#adminOut')) onInput(e);
@@ -1162,6 +1412,8 @@
     if (!e.target.closest || !e.target.closest('#adminOut, #admLayer')) return;
     const sub = e.target.closest('[data-adm-sub]');
     if (sub) { openSub(sub.dataset.admSub); return; }
+    if (e.target.closest('[data-adm-errs]')) { st.showErrs = !st.showErrs; render(); return; }
+    if (e.target.closest('[data-adm-mem]')) { toggleMem(); return; }
     const btn = e.target.closest('[data-adm-do]');
     if (btn && !btn.disabled) onAction(btn);
   }, true);
@@ -1221,6 +1473,11 @@
     .adm-tags { display: grid; gap: 4px; }
     .adm-sheet h3 { margin: 10px 0 4px; font-size: 15px; }
     .adm-hits li { padding: 6px 0; }
+    .adm-spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 22px; width: 100%; max-width: 220px; vertical-align: middle; }
+    .adm-spark i { flex: 1; min-width: 2px; background: color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 1px 1px 0 0; }
+    .adm-secs td.m-meta { min-width: 120px; }
+    .adm-unk-row { display: grid !important; gap: 4px; justify-content: stretch !important; }
+    .adm-unk-row p { margin: 0; overflow-wrap: anywhere; }
     .adm-pairs li { display: grid; gap: 4px; justify-content: stretch; }
     .adm-pairs p { margin: 0; overflow-wrap: anywhere; }
     .adm-pairs .actions { flex-wrap: wrap; }

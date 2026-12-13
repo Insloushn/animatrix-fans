@@ -1503,7 +1503,7 @@
       if (t.bestPlace) put('bc', `№${t.bestPlace}`, '', '', 'profContests');
       if (t.recordBest) put('br', `№${t.recordBest}`, '', '', 'profRecords');
     }
-    if (favorite && favorite.text) put('fv', favorite.text, favorite.note || '', favorite.tone || '', favorite.anchor || 'profPulls', favorite.heroId ? { rank: favorite.rank || '', heroId: favorite.heroId, skin: !!favorite.skin } : null);
+    if (favorite && favorite.text) put('fv', favorite.text, favorite.note || '', favorite.tone || '', favorite.anchor || 'profPulls', favorite.heroId ? { rank: favorite.rank || '', heroId: favorite.heroId, skin: !!favorite.skin, skinName: favorite.skinName || '' } : null);
     if (art && art.total > 0) put('ar', spaced(art.total), art.split ? art.text : '', '', 'profTiles');
     if (titles && titles.started > 0) put('ti', spaced(titles.full), `из ${spaced(titles.total)}`, '', 'profTitles');
     return out;
@@ -1607,12 +1607,37 @@
     const m = /^([^()]*[^\s()])\s*\(([^()]+)\)$/.exec(s);
     return m ? { main: m[1], sub: m[2].trim() } : { main: s, sub: '' };
   }
-  // Любимые карты игрока для показа: только подтверждённые в cards.json и герои, которые есть в базе → [{ hero, code, skin }].
+  // Какой скин героя есть у игрока (tickets/fav-fan.md): в любимых хранится только «кодS», без имени скина.
+  // Первый из его owners (там по имени), иначе «только скин»; нет — ''.
+  function ownSkinName(owned, only, code) {
+    const x = (owned || []).find((o) => o[0] === code && o[1]) || (only || []).find((o) => o[0] === code && o[1]);
+    return x ? String(x[1]) : '';
+  }
+  // Уровень героя у игрока: запись этой версии (карта — без скина, скин — с ним), иначе наибольший по герою; нет — 0.
+  function ownLevel(owned, code, skinName) {
+    const mine = (owned || []).filter((o) => o[0] === code);
+    const exact = mine.find((o) => String(o[1] || '') === skinName);
+    return Number(exact && exact[2]) || mine.reduce((m, o) => Math.max(m, Number(o[2]) || 0), 0);
+  }
+  // Картинка именно этого скина; у скина нет картинки — null (не первый попавшийся скин героя).
+  const skinPicOf = (pics, skinName) => (skinName ? (pics || []).find((x) => x.skin === skinName) || null : null);
+  // Веер любимых (tickets/fav-fan.md): место карты i, когда в центре at, из n — по кругу; 0 — центр, минус — слева, плюс — справа.
+  // При чётном n дальняя карта (n/2) — справа.
+  function fanOffset(i, at, n) {
+    if (!(n > 0)) return 0;
+    const d = (((i - at) % n) + n) % n;
+    return d > n / 2 ? d - n : d;
+  }
+  // Любимые карты игрока для показа: только подтверждённые в cards.json и герои, которые есть в базе
+  // → [{ hero, code, skin, skinName (скин игрока, у карты ''), level (0 — неизвестен), only? }].
   function favCards(heroes, cardsData, id, fav) {
     const byCode = new Map((heroes || []).map((h) => [heroCode(h), h]));
     const owned = cardOwned(cardsData, id);
     const only = cardSkinOnly(cardsData, id);
-    return parseFav(fav).filter((x) => favOwned(owned, x, only) && byCode.has(x.code)).map((x) => ({ hero: byCode.get(x.code), code: x.code, skin: x.skin, ...(x.skin && !owned.some((o) => o[0] === x.code) ? { only: true } : {}) }));
+    return parseFav(fav).filter((x) => favOwned(owned, x, only) && byCode.has(x.code)).map((x) => {
+      const skinName = x.skin ? ownSkinName(owned, only, x.code) : '';
+      return { hero: byCode.get(x.code), code: x.code, skin: x.skin, skinName, level: ownLevel(owned, x.code, skinName), ...(x.skin && !owned.some((o) => o[0] === x.code) ? { only: true } : {}) };
+    });
   }
   // Что игрок может выбрать: его подтверждённые карты и (если бот видел скин) скины; query — по имени, рангу, тайтлу (без регистра);
   // exclude — уже выбранные (строки «код» / «кодS»). → [{ hero, code, skin, token }], по имени, у героя сначала карта, потом скин.
@@ -4300,7 +4325,7 @@
     PLAN_EVENTS, PLAN_RANKS, PLAN_STORM_RANKS, PLAN_FIRST_SEASON, planSeason, planSeasonOf, planSeasonShift, planLayout, planDates, planRangeText, planCell, planEmpty, planNormalize, planTitle, planKeyOf, planCheck, planFill, planEvents, planPostText, planParse,
     parseRecordLines, parseEventMessage, parsePlayerCell, periodEnd, recordLeaders, recordScore, recordPlayerKey, recordEventKey, playerRecords, cleanRecordName, sortRecordEvents,
     legendOwnerId, playerDirectory, playerProfile, hallOfFame, gameNickMap, playerMatches, resolvePlayerKey,
-    AVATAR_FIG_NAMES, AVATAR_COLORS, AVATAR_FIG_COLORS, avatarCode, parseAvatarCode, avatarSeedCode, avatarPreset, PROFILE_DEFAULTS, profileMap, profileOf, parseBpos, bposFrameH, profileStartCode, parseProfileCode, parseTiles, FAV_MAX, parseFav, favString, favStartCode, parseFavCode, favOwned, favConfirm, favCards, heroNameParts, favCandidates, profileTiles, profileBadges, TILE_LABELS, TILE_CODES, TILE_MAX,
+    AVATAR_FIG_NAMES, AVATAR_COLORS, AVATAR_FIG_COLORS, avatarCode, parseAvatarCode, avatarSeedCode, avatarPreset, PROFILE_DEFAULTS, profileMap, profileOf, parseBpos, bposFrameH, profileStartCode, parseProfileCode, parseTiles, FAV_MAX, parseFav, favString, favStartCode, parseFavCode, favOwned, favConfirm, favCards, ownSkinName, ownLevel, skinPicOf, fanOffset, heroNameParts, favCandidates, profileTiles, profileBadges, TILE_LABELS, TILE_CODES, TILE_MAX,
     pullScope, pullPlayer, pullLuck, luckPercentile, luckPctText, pullHeroIds, pullAutoMark, packPullMarks, unpackPullMarks, cardImages, versionPic, cardOwned, cardSkinOnly, cardOwnedCounts, cardAutoMark, cardSkinOnlyMark, titleProgress, sortTitleProgress, titleSummary, confirmedHeroIds,
     TOP_TIERS, tierOf, tierRows,
     NAV_GROUPS, navGroups, navGroupOf, homeFeed, feedTime, plural, cardCounts, cardCatalog, artHunt, artQuery, ratings, cardCredits,

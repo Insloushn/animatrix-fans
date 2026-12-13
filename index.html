@@ -645,16 +645,46 @@ details.card summary { cursor: pointer; font-weight: 500; }
 .bh-act { display: flex; flex-wrap: wrap; gap: 6px; }
 .bh-act a.btn { text-decoration: none; }
 .bpos-sample .row-bg video { opacity: 1; transition: none; }
-/* «⭐ Любимые карты»: на ПК — лента, как на телефоне (не влезает — прокрутка вбок; так решил владелец вместо переноса),
-   картинки одной высоты, ширина по пропорции (SSS 16:9 — широкая плитка, tickets/fav-sss-pc.md); телефон — ниже, в @media. */
-@media (min-width: 761px) {
-  .cat-grid.fav-grid { display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 6px; }
-  .fav-grid .cat-tile { scroll-snap-align: start; }
-  .fav-grid .cat-tile { --fav-h: 220px; flex: none; width: calc(var(--fav-h) * 3 / 4 + 8px); max-width: 100%; }
-  .fav-grid .cat-tile.wide { width: calc(var(--fav-h) * 16 / 9 + 8px); }
-  .fav-grid .cat-tile .cat-pic, .fav-grid .cat-tile.wide .cat-pic { height: var(--fav-h); aspect-ratio: auto; }
-}
-.fav-grid .cat-tile b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+/* «⭐ Любимые карты» — веер (tickets/fav-fan.md): сцена постоянной высоты, карты стоят по низу; место, поворот и масштаб
+   (--x, --r, --s, --b) ставит ffanLayout. Картинки целиком: --w — ширина карты, --ar — пропорция (SSS — 16:9). */
+.ffan { outline: none; }
+.ffan:focus-visible .ffan-stage { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ffan-stage { position: relative; height: 450px; border-radius: 14px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  border: 1px solid var(--line); background: radial-gradient(ellipse 55% 75% at 50% 0%, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 7%, transparent) 55%, transparent 78%), linear-gradient(color-mix(in srgb, var(--accent) 9%, var(--panel)), var(--bg)); }
+:root[data-theme="light"] .ffan-stage { background: radial-gradient(ellipse 55% 75% at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 5%, transparent) 55%, transparent 78%), linear-gradient(color-mix(in srgb, var(--accent) 6%, #fff), color-mix(in srgb, var(--accent) 12%, var(--panel))); }
+.ffan-ring { position: absolute; left: 50%; top: 42%; width: 420px; height: 420px; transform: translate(-50%, -50%); border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--accent) 24%, transparent); background: radial-gradient(circle, color-mix(in srgb, var(--accent) 15%, transparent), transparent 62%); pointer-events: none; }
+.ffan-it { --w: 210px; --ar: 3 / 4; --rk-fill: var(--rk); position: absolute; left: 50%; bottom: 42px; width: var(--w); display: flex; flex-direction: column; align-items: center;
+  transform-origin: 50% 100%; transform: translateX(-50%) translateX(var(--x, 0px)) rotate(var(--r, 0deg)) scale(var(--s, 1)); filter: brightness(var(--b, 1));
+  transition: transform .35s ease, filter .35s ease, opacity .35s ease; }
+.ffan-it.wide { --w: 380px; --ar: 16 / 9; }
+.ffan-it[data-rank="SS"] { --rk: var(--rank-SS-c); --rk-fill: var(--rank-SS); }
+.ffan-it[data-rank="SSS"] { --rk: var(--rank-SSS-c); --rk-fill: var(--rank-SSS); }
+.ffan-it[data-off] { opacity: 0; visibility: hidden; pointer-events: none; }
+.ffan-pic { all: unset; box-sizing: border-box; width: 100%; aspect-ratio: var(--ar); padding: 2px; border-radius: 12px; cursor: pointer; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--fg) 14%, var(--panel)); box-shadow: 0 16px 34px rgb(0 0 0 / .45); }
+.ffan-pic img { -webkit-user-drag: none; width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 10px; background: color-mix(in srgb, var(--fg) 6%, var(--panel)); }
+.ffan-pic.none i { font: 600 34px/1 var(--display); font-style: normal; color: var(--rk); }
+.ffan-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ffan-it[data-pos="0"] .ffan-pic { background: var(--rk-fill); box-shadow: 0 0 36px color-mix(in srgb, var(--rk) 40%, transparent), 0 16px 34px rgb(0 0 0 / .45); }
+/* Табличка: у центральной — имя и строка «ранг · класс · уровень · скин · любимчик», у боковых — только имя. */
+.ffan-plate { box-sizing: border-box; margin-top: 10px; width: 100%; max-width: 230px; text-align: center; padding: 7px 10px; border-radius: 8px;
+  background: linear-gradient(color-mix(in srgb, var(--accent) 22%, var(--panel)), color-mix(in srgb, var(--accent) 9%, var(--panel))); border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line)); }
+.ffan-plate b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: normal; hyphens: manual; font: 600 17px/1.15 var(--display); }
+.ffan-plate small { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 10px; margin-top: 5px; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.ffan-plate small i { font-style: normal; white-space: nowrap; }
+.ffan-it:not([data-pos="0"]) .ffan-plate small { display: none; }
+.ffan-rk { font: 800 10px/1 var(--body); letter-spacing: .02em; padding: 3px 6px; border-radius: 5px; color: var(--bg); background: var(--rk-fill); }
+.ffan-nav { all: unset; position: absolute; top: 42%; z-index: 20; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; font-size: 20px; line-height: 1;
+  color: var(--fg); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--line); }
+.ffan-nav:hover { border-color: var(--accent); }
+.ffan-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ffan-nav.l { left: 14px; }
+.ffan-nav.r { right: 14px; }
+.ffan-dots { position: absolute; left: 0; right: 0; bottom: 12px; z-index: 20; display: flex; justify-content: center; gap: 6px; }
+.ffan-dots button { all: unset; width: 7px; height: 7px; border-radius: 9px; background: var(--line); cursor: pointer; transition: width .2s ease; }
+.ffan-dots button[aria-current="true"] { width: 20px; background: var(--accent); }
+.ffan-dots button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ffan-it, .ffan-dots button { transition: none; } }
 /* Плитка «Любимчик»: имя переносится только между словами, до 2 строк; на узкой плитке миниатюра над именем. */
 .visit-tile.fv { container-type: inline-size; }
 .visit-fav { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -978,11 +1008,14 @@ details.card summary { cursor: pointer; font-weight: 500; }
   .cat-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cat-tools #catSearch { grid-column: 1 / -1; }
   .cat-cls { display: none; } /* на телефоне класс — значком */
-  /* Любимые карты — один ряд со свайпом: картинки одной высоты, справа видна часть следующей. */
-  .cat-grid.fav-grid { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 4px; }
-  .fav-grid .cat-tile { flex: none; width: 136px; scroll-snap-align: start; }
-  .fav-grid .cat-tile.wide { width: 263px; }
-  .fav-grid .cat-tile .cat-pic, .fav-grid .cat-tile.wide .cat-pic { height: 170px; aspect-ratio: auto; }
+  /* Веер любимых на телефоне: в центре одна, по бокам по одной; листание свайпом и точками, без стрелок. */
+  .ffan-stage { height: 400px; }
+  .ffan-ring { width: 290px; height: 290px; }
+  .ffan-it { --w: 170px; bottom: 36px; }
+  .ffan-it.wide { --w: 270px; }
+  .ffan-it:not([data-pos="0"]) .ffan-plate { max-width: 130px; }
+  .ffan-it:not([data-pos="0"]) .ffan-plate b { font-size: 14px; }
+  .ffan-nav { display: none; }
 }
 /* Переход из меню аватара к блоку: на телефоне блок не прячется под строкой с названием раздела. */
 #profileSettings, #colAdvice { scroll-margin-top: 64px; }
@@ -1356,6 +1389,7 @@ h1, h2, .place, .big, .am-rlabel, .am-h3, .profile-settings summary { font-varia
     <nav class="sub-nav" id="subNav" aria-label="Разделы вкладки" hidden></nav>
   </div>
 
+  <p class="notice base-bar" id="baseBar" hidden>🗂 Редактор базы героев на сервере. Правки сохраняются сразу; на сайт они попадут после «Пересчитать топы» (⚙️ Админ → «Сводка»). <a href="./" id="baseLeave">← На сайт</a></p>
   <p class="notice" id="notice" hidden></p>
 
   <section class="view" id="view-home" hidden>
@@ -1777,7 +1811,7 @@ h1, h2, .place, .big, .am-rlabel, .am-h3, .profile-settings summary { font-varia
     </div>
   </div>
 
-<script src="engine.js?v=9b3982a8eb"></script>
+<script src="engine.js?v=9a95703c8c"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -1884,6 +1918,7 @@ let heroes = [];           // все герои текущего сезона, �
 let seasons = [];          // описания сохранённых сезонов, от старых к новым
 const seasonDocs = new Map();
 let db = null, downloads = null, canWrite = true, loaded = false, siteData = null;
+let baseServer = false;     // редактор базы на сервере (tickets/admin-heroes.md), а не на claude.ai
 const OWN_SITE = !!window.aniOwnSite; // страница открыта на нашем сервере: файлы и рекорды — свои, без GitHub (tickets/no-github.md)
 let tg = null;              // Telegram.WebApp, когда сайт открыт как мини-приложение
 let records = [];          // события с рекордами игроков, свежие сверху
@@ -2001,6 +2036,8 @@ async function applyDocs(writes, deletes) {
 }
 
 function writeError(e) {
+  if (e && e.api) return e.api; // сервер базы (tickets/admin-heroes.md) отвечает по-русски сам: 409 «Изменено на другом устройстве…», «Вход устарел…»
+  if (e && e.status && baseServer) return `Сервер ответил ошибкой ${e.status}. Попробуй ещё раз.`;
   if (e && e.code === 'quota_exceeded') return 'База заполнена. Удали ненужные тайтлы или сезоны и попробуй снова.';
   if (e && e.code === 'invalid_argument') return 'База отклонила запись. Проверь, что страница открыта в твоём аккаунте.';
   return 'Не удалось сохранить. Проверь соединение и повтори действие.';
@@ -2262,8 +2299,8 @@ function restoreSummaryText(plan) {
   const nowHeroes = titles.reduce((sum, t) => sum + (t.heroes || []).length, 0);
   const now = `тайтлов ${fmt(titles.length)}, героев ${fmt(nowHeroes)}, сезонов ${fmt(seasons.length)}, рекордов ${fmt(records.length)}`;
   const missing = plan.missing.length ? ` В файле нет: ${plan.missing.join(', ')}.` : '';
-  return `Файл от ${date} (${kind}): ${inFile}.${missing} Сейчас ${db ? 'в базе' : 'в этом браузере'}: ${now}. ` +
-    'Совпадающие записи будут заменены, остальное в базе останется.';
+  return `Файл от ${date} (${kind}): ${inFile}.${missing} Сейчас ${db ? (baseServer ? 'в базе на сервере' : 'в базе') : 'в этом браузере'}: ${now}. ` +
+    'Совпадающие записи будут заменены, остальное в базе останется.' + (baseServer ? ' Рекорды не переносятся: их ведёт бот.' : '');
 }
 
 function closeRestore() {
@@ -2279,7 +2316,7 @@ async function runRestore(plan) {
   const doneText = () => [
     `тайтлы ${done.titles} из ${plan.titles.length}`,
     `сезоны ${done.seasons} из ${plan.seasons.length}`,
-    `рекорды ${done.records} из ${plan.records.length}`,
+    baseServer ? 'рекорды — не переносятся (их ведёт бот)' : `рекорды ${done.records} из ${plan.records.length}`,
     ...(plan.renames.length ? [`переименования ${done.renames} из ${plan.renames.length}`] : []),
     ...(plan.settings ? [`настройки расчёта ${done.settings ? 'записаны' : 'нет'}`] : []),
   ].join(', ');
@@ -2325,8 +2362,10 @@ async function runRestore(plan) {
       done.seasons += 1;
     }
 
-    // Рекорды: records/<id>.
-    if (db) {
+    // Рекорды: records/<id>. В редакторе на сервере их ведёт бот (records.json) — в базу не пишем (tickets/admin-heroes.md).
+    if (baseServer) {
+      /* пропуск */
+    } else if (db) {
       for (const r of plan.records) {
         progress(`Рекорды: ${done.records + 1} из ${plan.records.length}…`);
         await db.doc(`records/${r.id}`).set(r.doc);
@@ -2364,6 +2403,7 @@ async function runRestore(plan) {
       done.settings = true;
     }
     progress(`Восстановлено: ${doneText()}.`);
+    if (baseServer) progress(`Восстановлено: ${doneText()}. ${await baseCheckText()}`);
     return true;
   } catch (e) {
     progress(`${writeError(e)} Успело записаться: ${doneText()}. Восстановление можно повторить: записи с теми же id заменятся, дублей не будет.`);
@@ -5139,27 +5179,124 @@ function rowVideo(e, over) {
 document.addEventListener('mouseover', (e) => rowVideo(e, true));
 document.addEventListener('mouseout', (e) => rowVideo(e, false));
 
-function afterProfileRender() { syncSoundButtons(); playBanner(); }
+function afterProfileRender() { syncSoundButtons(); playBanner(); ffanInitAll(); }
 
 // Плитка «Любимчик» в визитке: имя цветом ранга и миниатюра; остальные плитки — обычная цифра.
 function visitValueHtml(x) {
   if (x.code !== 'fv' || !x.heroId) return `<b>${esc(x.value)}</b>`;
   const hero = heroes.find((h) => E.heroId(h) === x.heroId);
-  const thumb = hero ? thumbHtml(hero, x.skin) : '';
+  const thumb = hero ? thumbHtml(hero, x.skin, x.skin ? x.skinName || '' : undefined) : '';
   // Имя до скобки — крупно, уточнение из скобок — в мелкой строке с рангом (tickets/fav-tile-name.md).
   const { main, sub } = E.heroNameParts(x.value);
   const line = [sub, x.rank, x.skin ? '🎭 скин' : ''].filter(Boolean).join(' · ');
   return `<span class="visit-fav">${thumb}<span class="visit-fav-text"><b lang="ru" style="${rankVar(x.rank)};color:var(--rk)">${esc(main)}</b><span class="small muted">${esc(line)}</span></span></span>`;
 }
-// Карточка любимой карты — как в каталоге: картинка карты (или скина), без картинки — заглушка; нажатие — карточка героя.
-function favTileHtml({ hero: h, skin }) {
-  const pic = E.versionPic(heroPics(h), !!skin);
-  const inner = pic ? `<img src="${esc(picUrl(pic, true))}" width="240" height="320" alt="" loading="lazy" decoding="async">` : CAT_SILHOUETTE;
-  return `<button class="cat-tile fav-tile${pic && h.rank === 'SSS' ? ' wide' : ''}" data-open-card="${esc(E.heroId(h))}" data-rank="${esc(h.rank)}" title="${esc(`${h.name} · ${h.rank} · ${h.cls} · ${h.title || E.NO_TITLE}${skin ? ' · скин' : ''}`)}">
-    <span class="cat-pic${pic ? '' : ' none'}">${inner}${skin ? '<span class="cat-marks"><span title="Скин">🎭</span></span>' : ''}</span>
-    <b>${esc(h.name)}</b><small>${esc(h.rank)} · ${ICONS[h.cls]}</small>
-  </button>`;
+// Картинка любимой карты: карта — своя, скин — именно тот, что у игрока; его картинки нет — null (заглушка), не чужой скин.
+const favPic = (h, skin, skinName) => (skin ? E.skinPicOf(heroPics(h), skinName) : E.versionPic(heroPics(h), false));
+// Веер любимых (tickets/fav-fan.md): в центре — любимчик, по бокам следующие с поворотом; под картой — табличка.
+// Картинки целиком: обычные 3:4, SSS 16:9 (object-fit: contain). Места карт ставит ffanLayout по E.fanOffset.
+function favFanItemHtml(x, i) {
+  const h = x.hero;
+  const pic = favPic(h, x.skin, x.skinName);
+  const meta = [`${ICONS[h.cls]} ${esc(h.cls)}`, x.level ? `${x.level}\u00a0ур.` : '', x.skin ? `🎭 скин${x.skinName ? ` «${esc(x.skinName)}»` : ''}` : '', i === 0 ? '💜 любимчик' : ''].filter(Boolean).map((t) => `<i>${t}</i>`).join('');
+  const tip = `${h.name} · ${h.rank} · ${h.cls} · ${h.title || E.NO_TITLE}${x.skin ? ' · скин' : ''}`;
+  return `<div class="ffan-it${pic && h.rank === 'SSS' ? ' wide' : ''}" data-ff="${i}" data-hero="${esc(E.heroId(h))}" data-rank="${esc(h.rank)}" style="${rankVar(h.rank)}">
+    <button type="button" class="ffan-pic${pic ? '' : ' none'}" title="${esc(pic ? tip : `${tip} · ${NO_PIC_TITLE[x.skin ? 'skin' : 'card']}`)}" aria-label="${esc(h.name)}">${pic ? `<img src="${esc(picUrl(pic, false))}" alt="" decoding="async" draggable="false">` : `<i aria-hidden="true">${esc(heroInitials(h.name))}</i>`}</button>
+    <div class="ffan-plate"><b lang="ru">${esc(h.name)}</b><small><span class="ffan-rk">${esc(h.rank)}</span> ${meta}</small></div>
+  </div>`;
 }
+function favFanHtml(list) {
+  const many = list.length > 1;
+  return `<div class="ffan" data-ffan data-at="0" role="group" aria-roledescription="карусель" aria-label="Любимые карты"${many ? ' tabindex="0"' : ''}>
+    <div class="ffan-stage"><div class="ffan-ring" aria-hidden="true"></div>${list.map(favFanItemHtml).join('')}
+      ${many ? '<button type="button" class="ffan-nav l" data-ff-step="-1" aria-label="Предыдущая карта">‹</button><button type="button" class="ffan-nav r" data-ff-step="1" aria-label="Следующая карта">›</button>' : ''}
+      ${many ? `<div class="ffan-dots">${list.map((x, i) => `<button type="button" data-ff-go="${i}" aria-label="Карта ${i + 1} из ${list.length}: ${esc(x.hero.name)}"></button>`).join('')}</div>` : ''}
+    </div>
+  </div>`;
+}
+// Раскладка веера: размеры — из CSS-переменных (--w, --ar у карты): работает и в скрытой вкладке.
+const FFAN = { phone: { side: 1, scale: [1, 0.78], rot: [0, 9], gap: -10, light: [1, 0.85] }, pc: { side: 2, scale: [1, 0.8, 0.64], rot: [0, 9, 17], gap: 26, light: [1, 0.82, 0.62] } };
+const ffanPhone = window.matchMedia('(max-width: 760px)');
+function ffanLayout(root) {
+  const items = [...root.querySelectorAll('.ffan-it')];
+  const n = items.length;
+  const at = Math.min(n - 1, Math.max(0, Number(root.dataset.at) || 0));
+  const cfg = ffanPhone.matches ? FFAN.phone : FFAN.pc;
+  const width = (el) => { const cs = getComputedStyle(el); return parseFloat(cs.getPropertyValue('--w')) || 200; };
+  const off = items.map((el, i) => E.fanOffset(i, at, n));
+  const xs = new Map();
+  [1, -1].forEach((dir) => {
+    let edge = width(items[at]) / 2;
+    for (let k = 1; k <= cfg.side; k += 1) {
+      const el = items.find((_, i) => off[i] === dir * k);
+      if (!el) break;
+      const w = width(el) * cfg.scale[k];
+      xs.set(el, dir * (edge + cfg.gap + w / 2));
+      edge += cfg.gap + w;
+    }
+  });
+  items.forEach((el, i) => {
+    const d = off[i];
+    const k = Math.abs(d);
+    const shown = k <= cfg.side;
+    el.dataset.pos = String(d);
+    el.style.setProperty('--x', `${shown ? xs.get(el) || 0 : Math.sign(d) * 900}px`);
+    el.style.setProperty('--r', `${shown ? Math.sign(d) * cfg.rot[k] : 0}deg`);
+    el.style.setProperty('--s', String(shown ? cfg.scale[k] : 0.5));
+    el.style.setProperty('--b', String(shown ? cfg.light[k] : 0.5));
+    el.style.zIndex = String(10 - k);
+    el.toggleAttribute('data-off', !shown);
+    el.setAttribute('aria-hidden', String(d !== 0));
+    const btn = el.querySelector('.ffan-pic');
+    // в центре — карточка героя, сбоку — карта уходит в центр
+    if (d === 0) { btn.dataset.openCard = el.dataset.hero; delete btn.dataset.ffGo; btn.tabIndex = 0; }
+    else { delete btn.dataset.openCard; btn.dataset.ffGo = String(i); btn.tabIndex = -1; }
+  });
+  root.querySelectorAll('.ffan-dots button').forEach((b, i) => b.setAttribute('aria-current', String(i === at)));
+}
+function ffanGo(root, at) {
+  const n = root.querySelectorAll('.ffan-it').length;
+  if (n < 2) return;
+  root.dataset.at = String(((at % n) + n) % n);
+  ffanLayout(root);
+}
+const ffanStep = (root, d) => ffanGo(root, (Number(root.dataset.at) || 0) + d);
+function ffanInitAll() { document.querySelectorAll('[data-ffan]').forEach(ffanLayout); }
+ffanPhone.addEventListener('change', ffanInitAll);
+$('profileOut').addEventListener('click', (e) => {
+  const root = e.target.closest('[data-ffan]');
+  if (!root) return;
+  if (root.dataset.swiped) { delete root.dataset.swiped; e.preventDefault(); e.stopPropagation(); return; }
+  const step = e.target.closest('[data-ff-step]');
+  const go = e.target.closest('[data-ff-go]');
+  if (!step && !go) return;
+  // боковая карта станет центральной — общий обработчик не должен тут же открыть её карточку
+  e.stopPropagation();
+  if (step) ffanStep(root, Number(step.dataset.ffStep));
+  else ffanGo(root, Number(go.dataset.ffGo));
+}, true);
+$('profileOut').addEventListener('keydown', (e) => {
+  const root = e.target.closest('[data-ffan]');
+  if (!root || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  ffanStep(root, e.key === 'ArrowLeft' ? -1 : 1);
+});
+// Свайп: сдвиг больше 40 px по горизонтали — листнуть; следующий клик (по карте под пальцем) гасится.
+const ffanTouch = { x: 0, y: 0, root: null };
+$('profileOut').addEventListener('pointerdown', (e) => {
+  const root = e.target.closest('[data-ffan]');
+  Object.assign(ffanTouch, { x: e.clientX, y: e.clientY, root });
+});
+$('profileOut').addEventListener('pointerup', (e) => {
+  const { root } = ffanTouch;
+  ffanTouch.root = null;
+  if (!root || e.target.closest('[data-ffan]') !== root) return;
+  const dx = e.clientX - ffanTouch.x;
+  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(e.clientY - ffanTouch.y)) return;
+  root.dataset.swiped = '1';
+  setTimeout(() => { delete root.dataset.swiped; }, 400);
+  ffanStep(root, dx < 0 ? 1 : -1);
+});
 // Значки профиля: плашка с эмодзи и словом; подсказка — при наведении на ПК и по тапу на телефоне (#badgeTip).
 function badgesHtml(list, where = 'in') {
   if (!list.length) return '';
@@ -5220,10 +5357,10 @@ function renderProfile() {
   const titleSum = titleList ? E.titleSummary(titleList) : null;
   // Любимые карты (tickets/fav-cards.md): только подтверждённые в cards.json и существующие в базе.
   const favList = key.startsWith('id:') && siteData && cardsData ? E.favCards(heroes, cardsData, key.slice(3), profileFor(key).fav) : [];
-  const favFirst = favList[0] ? { text: favList[0].hero.name, heroId: E.heroId(favList[0].hero), rank: favList[0].hero.rank, skin: favList[0].skin, anchor: 'profFav' } : null;
+  const favFirst = favList[0] ? { text: favList[0].hero.name, heroId: E.heroId(favList[0].hero), rank: favList[0].hero.rank, skin: favList[0].skin, skinName: favList[0].skinName, anchor: 'profFav' } : null;
   const favBox = favList.length ? `<div class="card" id="profFav">
       <h2>⭐ Любимые карты</h2>
-      <div class="cat-grid fav-grid">${favList.map(favTileHtml).join('')}</div>
+      ${favFanHtml(favList)}
       ${mine ? '' : `<p class="small muted" title="${esc(CARDS_PROOF)}">Подтверждено ботом: карты, которые он видел у игрока.</p>`}
     </div>` : '';
   const visit = banner ? E.profileTiles({ pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50, own, totalCards: heroes.length, t, art, favorite: favFirst, titles: titleSum }, profileFor(key).tiles) : [];
@@ -5874,17 +6011,17 @@ async function saveRecordEvent() {
   };
   $('recSave').disabled = true;
   try {
-    if (siteData) await commitRecords(records.filter((ev) => ev.id !== id).concat({ id, ...doc }), `Рекорды: итоги «${title}»`, { save: { id, ...doc } });
+    if (siteData || baseServer) await commitRecords(records.filter((ev) => ev.id !== id).concat({ id, ...doc }), `Рекорды: итоги «${title}»`, { save: { id, ...doc } });
     else if (db) await db.doc(`records/${id}`).set(doc);
     else {
       const list = records.filter((ev) => ev.id !== id).concat({ id, ...doc });
       if (!writeStore('ani-records', list)) throw new Error('storage');
       setRecords(list);
     }
-    $('recResult').textContent = `Итоги «${title}» сохранены: игроков ${rows.length}.${siteData ? (viaBot ? ' У игроков они уже есть.' : ' У игроков появятся через 1–2 минуты.') : ''}`;
+    $('recResult').textContent = `Итоги «${title}» сохранены: игроков ${rows.length}.${siteData || baseServer ? (viaBot ? ' У игроков они уже есть.' : ' У игроков появятся через 1–2 минуты.') : ''}`;
     recResetForm();
   } catch (e) {
-    $('recResult').textContent = siteData ? adminError(e) : writeError(e);
+    $('recResult').textContent = siteData || baseServer ? adminError(e) : writeError(e);
   }
   $('recSave').disabled = false;
 }
@@ -5892,7 +6029,7 @@ async function saveRecordEvent() {
 async function deleteRecordEvent(id) {
   try {
     const gone = records.find((ev) => ev.id === id);
-    if (siteData) await commitRecords(records.filter((ev) => ev.id !== id), `Рекорды: удалён список «${gone ? gone.title : id}»`, { del: id });
+    if (siteData || baseServer) await commitRecords(records.filter((ev) => ev.id !== id), `Рекорды: удалён список «${gone ? gone.title : id}»`, { del: id });
     else if (db) await db.doc(`records/${id}`).delete();
     else {
       const list = records.filter((ev) => ev.id !== id);
@@ -5901,7 +6038,7 @@ async function deleteRecordEvent(id) {
     }
     if (recState.editing === id) recResetForm();
   } catch (e) {
-    $('recResult').textContent = siteData ? adminError(e) : writeError(e);
+    $('recResult').textContent = siteData || baseServer ? adminError(e) : writeError(e);
   }
 }
 
@@ -6185,9 +6322,10 @@ const picUrl = (pic, small) => `${MEDIA}cards/${pic.file}${small ? '.s' : ''}.jp
 // Без cards.json (claude.ai, файл не загрузился) — пусто, как раньше.
 const rankVar = (rank) => `--rk: var(--rank-${rank === 'SS' || rank === 'SSS' ? `${rank}-c` : rank})`;
 const NO_PIC_TITLE = { card: 'Нет картинки карты — пришли карту боту: /cards', skin: 'Нет картинки скина — пришли карту со скином боту: /cards' };
-function thumbHtml(h, skin) {
+// own — имя скина игрока (любимые, tickets/fav-fan.md): тогда картинка только этого скина, а не первого попавшегося.
+function thumbHtml(h, skin, own) {
   if (!siteData || !cardsData) return '';
-  const pic = E.versionPic(heroPics(h), !!skin);
+  const pic = skin && own !== undefined ? E.skinPicOf(heroPics(h), own) : E.versionPic(heroPics(h), !!skin);
   if (!pic) return `<span class="hero-thumb thumb-none" style="${rankVar(h.rank)}" title="${NO_PIC_TITLE[skin ? 'skin' : 'card']}" aria-hidden="true">＋</span>`;
   return `<img class="hero-thumb" src="${esc(picUrl(pic, true))}" width="40" height="40" alt="" loading="lazy" decoding="async">`;
 }
@@ -9586,7 +9724,7 @@ function initTelegram(app) {
 // ---------- Админ-панель (tickets/admin-panel.md) ----------
 // admin.js грузится только у админа в Telegram на нашем адресе: игроки, github.io и браузер вне Telegram его не качают.
 // Сборка ставит метку версии (scripts/build-site.js), как у engine.js.
-const ADMIN_JS = 'admin.js?v=b012fb4124';
+const ADMIN_JS = 'admin.js?v=ab4613808d';
 function loadAdmin(open = false) {
   if (!OWN_SITE || !tgAdmin() || window.AniAdmin || $('adminJs')) return;
   const s = document.createElement('script');
@@ -9710,11 +9848,243 @@ function startPublic(site) {
   if (!gcLast) trackView(viewPath(currentTab()));
 }
 
+// ---------- База героев на сервере (tickets/admin-heroes.md, шаг 2) ----------
+// Тот же редактор, что на claude.ai: вместо базы артефакта — адаптер с тем же видом (collection().onSnapshot/limit().get, doc().get/set/update/delete)
+// поверх /api/admin/db/* бота. Права — админ в Telegram; запись передаёт версию, которую видела страница: чужая правка → 409, страница
+// перечитывает изменения. onSnapshot — опрос «что изменилось после N» раз в 15 с (и сразу после 409). Перенос из браузера в базу выключен.
+const BASE_WANTED = (OWN_SITE || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && new URLSearchParams(location.search).has('base');
+const BASE_POLL = 15000;
+
+function createServerDb() {
+  const known = new Map();    // путь документа → версия, которую видела страница (0 — документа нет)
+  const watched = new Map();  // коллекция → { docs: Map(id → данные), cbs: [[ok, err]] }
+  let seq = 0;
+  let epoch = '';
+  let busy = false;
+  let timer = 0;
+  const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+  async function call(op, method, params) {
+    const post = method === 'POST';
+    let res;
+    let out = null;
+    try {
+      res = await fetch(`api/admin/db/${op}${post ? '' : `?${new URLSearchParams(params)}`}`, {
+        method, cache: 'no-store',
+        headers: { Authorization: `tma ${tgInitData()}`, ...(post ? { 'Content-Type': 'application/json' } : {}) },
+        ...(post ? { body: JSON.stringify(params) } : {}),
+      });
+      out = await res.json();
+    } catch (e) { /* нет связи или не JSON */ }
+    if (!res || !res.ok || !out || !out.ok) {
+      const error = new Error('db');
+      error.status = res ? res.status : 0;
+      error.api = (out && out.error) || (res ? '' : 'Нет связи с сервером. Проверь интернет и повтори.');
+      if (error.status === 409) { error.code = 'conflict'; if (out && Number.isInteger(out.v)) error.v = out.v; }
+      throw error;
+    }
+    return out;
+  }
+  const snapOf = (w) => ({ metadata: { fromCache: false }, docs: [...w.docs].map(([id, x]) => ({ id, data: () => clone(x) })) });
+  const fire = (w) => w.cbs.forEach(([ok]) => { try { ok(snapOf(w)); } catch (e) { console.error(e); } });
+  const noteSeq = (out) => {
+    if (out.epoch !== epoch) { epoch = out.epoch; seq = out.seq; } else seq = Math.min(seq, out.seq);
+  };
+  async function listInto(path, limit) {
+    const out = await call('list', 'GET', { path, limit: limit || 5000 });
+    out.docs.forEach((d) => known.set(`${path}/${d.id}`, d.v));
+    return out;
+  }
+  async function reload(path) {
+    const w = watched.get(path);
+    const out = await listInto(path);
+    noteSeq(out);
+    w.docs = new Map(out.docs.map((d) => [d.id, d.data]));
+    fire(w);
+  }
+  async function poll() {
+    if (busy || !watched.size || !epoch) return;
+    busy = true;
+    try {
+      const out = await call('changes', 'GET', { after: seq, epoch, c: [...watched.keys()].join(',') });
+      if (out.reset) {
+        epoch = out.epoch;
+        seq = out.seq;
+        for (const path of watched.keys()) await reload(path);
+      } else {
+        const hit = new Set();
+        out.changes.forEach((c) => {
+          known.set(`${c.coll}/${c.id}`, c.deleted ? 0 : c.v);
+          const w = watched.get(c.coll);
+          if (!w) return;
+          if (c.deleted) w.docs.delete(c.id); else w.docs.set(c.id, c.data);
+          hit.add(w);
+        });
+        seq = out.seq;
+        hit.forEach(fire);
+      }
+    } catch (e) {
+      if (e.status === 401) notify(e.api); // вход устарел — открыть мини-приложение заново
+    }
+    busy = false;
+  }
+  function startPoll() {
+    if (timer) return;
+    timer = setInterval(() => { if (!document.hidden) poll(); }, BASE_POLL);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  }
+  // Своя запись — сразу в копию коллекции (страница уже показала правку); версия — для следующей записи.
+  async function write(op, path, extra) {
+    const base = known.has(path) ? known.get(path) : undefined;
+    try {
+      const out = await call(op, 'POST', { path, ...extra, ...(base !== undefined ? { base } : {}) });
+      known.set(path, op === 'delete' ? 0 : out.v);
+      const slash = path.lastIndexOf('/');
+      const w = watched.get(path.slice(0, slash));
+      const id = path.slice(slash + 1);
+      if (w && op === 'delete') w.docs.delete(id);
+      else if (w && op === 'set') w.docs.set(id, clone(extra.data));
+      else if (w && op === 'update' && w.docs.has(id)) w.docs.set(id, { ...w.docs.get(id), ...clone(extra.fields) });
+    } catch (e) {
+      // Чужая правка: свежие данные — сразу, страница покажет их вместо своей правки.
+      if (e.code === 'conflict') { if (e.v !== undefined) known.set(path, e.v); setTimeout(poll, 0); }
+      throw e;
+    }
+  }
+  return {
+    collection(path) {
+      return {
+        onSnapshot(ok, err) {
+          let w = watched.get(path);
+          const fresh = !w;
+          if (fresh) { w = { docs: new Map(), cbs: [] }; watched.set(path, w); }
+          w.cbs.push([ok, err]);
+          if (fresh) reload(path).then(startPoll, (e) => { if (err) err(e); });
+          else ok(snapOf(w));
+          return () => { w.cbs = w.cbs.filter((x) => x[0] !== ok); };
+        },
+        limit(n) { return { get: async () => ({ docs: (await listInto(path, n)).docs.map((d) => ({ id: d.id, data: () => d.data })) }) }; },
+      };
+    },
+    doc(path) {
+      return {
+        async get() {
+          const out = await call('get', 'GET', { path });
+          known.set(path, out.exists ? out.v : 0);
+          return { exists: out.exists, data: () => clone(out.data) };
+        },
+        set: (data) => write('set', path, { data }),
+        update: (fields) => write('update', path, { fields }),
+        delete: () => write('delete', path, {}),
+      };
+    },
+    poll,
+  };
+}
+
+// Обычная загрузка браузером (решение 2026-12-12): на ПК — Telegram Desktop или браузер.
+function saveFile(filename, data) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Telegram грузится без ожидания: ждём его до 8 с.
+async function waitTelegramApp(ms = 8000) {
+  for (const t0 = Date.now(); Date.now() - t0 < ms;) {
+    const app = window.Telegram && window.Telegram.WebApp;
+    if (app && app.initData) return app;
+    await new Promise((r) => { setTimeout(r, 150); });
+  }
+  return null;
+}
+
+async function startServerBase() {
+  const app = await waitTelegramApp();
+  const user = app && app.initDataUnsafe && app.initDataUnsafe.user;
+  if (!app || !user || String(user.id) !== ADMIN_TG_ID) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    notify('Редактор базы открывается только у админа в мини-приложении Telegram.');
+    return false;
+  }
+  tg = app;
+  document.body.classList.add('telegram');
+  try { app.ready(); app.expand(); } catch (e) { /* старый клиент Telegram */ }
+  paintTelegram();
+  baseServer = true;
+  canWrite = true;
+  downloads = { save: async ({ filename, data }) => saveFile(filename, data) };
+  $('baseBar').hidden = false;
+  startOn('heroes'); // редактор открывается на «Герои и скины»
+  startBase(createServerDb(), { server: true });
+  // Рекорды — с сайта, правка — через бота (как на сайте): одна правда — records.json.
+  loadJson('records.json').then((r) => { if (r && Array.isArray(r.events)) setRecords(r.events); });
+  return true;
+}
+
+// Сверка базы на сервере с data.json сайта: тайтлы, герои, сезоны (на сайте — только завершённые сезоны).
+async function baseCheckText() {
+  try {
+    const [site, t, s] = await Promise.all([loadSiteData(), db.collection('titles').limit(5000).get(), db.collection('seasons').limit(5000).get()]);
+    if (!site) return 'Сверка с сайтом: data.json не прочитался.';
+    const heroesOf = (docs) => docs.reduce((n, d) => n + ((d.heroes || []).length), 0);
+    const base = { titles: t.docs.length, heroes: heroesOf(t.docs.map((d) => d.data())), seasons: s.docs.filter((d) => d.data().complete).length };
+    const onSite = { titles: site.titles.length, heroes: heroesOf(site.titles), seasons: site.seasons.length };
+    const line = (label, k) => `${label} ${fmt(base[k])} / ${fmt(onSite[k])} ${base[k] === onSite[k] ? '✓' : '≠'}`;
+    return `Сверка «база / сайт»: ${line('тайтлов', 'titles')}, ${line('героев', 'heroes')}, ${line('сезонов', 'seasons')}.`;
+  } catch (e) { return 'Сверка с сайтом не получилась.'; }
+}
+
+// Подключение к базе: claude.ai (артефакт) или сервер. server — без переноса из браузера и без рекордов в базе.
+function startBase(dbApi, { server = false } = {}) {
+  db = dbApi;
+  setSaveStatus(true);
+  if (server) $('saveStatus').textContent = 'Сохраняется на сервер';
+  if (!canWrite) {
+    $('saveStatus').className = 'saved';
+    $('saveStatus').textContent = 'Только просмотр';
+  }
+  loadCalcFromBase();
+
+  const timer = setTimeout(() => notify('База пока не отвечает. Показанные данные могут быть устаревшими.'), 10000);
+  let confirmed = false;
+  db.collection('titles').onSnapshot((snap) => {
+    setHeroes(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    if (!confirmed && !snap.metadata.fromCache) {
+      confirmed = true;
+      clearTimeout(timer);
+      notify('');
+      if (!server) moveLocalToBase();
+    }
+  }, (e) => {
+    clearTimeout(timer);
+    notify(server && e && e.api ? e.api : 'Связь с базой прервалась. Обнови страницу.');
+  });
+  db.collection('seasons').onSnapshot((snap) => {
+    setSeasons(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  }, () => {});
+  if (!server) {
+    db.collection('records').onSnapshot((snap) => {
+      setRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }, () => {});
+  }
+  // Журнал переименований (tickets/rename-title.md): нет доступа — без него страница работает, как раньше.
+  db.collection('renames').onSnapshot((snap) => {
+    setRenameLog(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  }, () => {});
+}
+
 renderAll();
 
 (async () => {
   const claude = window.claude;
   const offline = 'Эта страница открыта без подключения к базе, поэтому герои и сезоны сохраняются только в этом браузере. Чтобы данные были на всех устройствах, открой её по ссылке claude.ai в своём аккаунте.';
+  // Редактор базы на сервере (tickets/admin-heroes.md): ?base в адресе на нашем сайте, только админ в Telegram. Не вышло — обычный сайт.
+  if (BASE_WANTED && await startServerBase()) return;
   if (!claude || !claude.use) {
     startOn('home');
     const site = await loadSiteData();
@@ -9740,39 +10110,8 @@ renderAll();
   const [downloadsApi, user, dbApi] = await Promise.all([claude.use('downloads'), claude.use('user'), claude.use('db')]);
   downloads = downloadsApi;
   if (!dbApi) { startLocal(offline); return; }
-  db = dbApi;
   if (user && user.canEdit) canWrite = await user.canEdit();
-  setSaveStatus(true);
-  if (!canWrite) {
-    $('saveStatus').className = 'saved';
-    $('saveStatus').textContent = 'Только просмотр';
-  }
-  loadCalcFromBase();
-
-  const timer = setTimeout(() => notify('База пока не отвечает. Показанные данные могут быть устаревшими.'), 10000);
-  let confirmed = false;
-  db.collection('titles').onSnapshot((snap) => {
-    setHeroes(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    if (!confirmed && !snap.metadata.fromCache) {
-      confirmed = true;
-      clearTimeout(timer);
-      notify('');
-      moveLocalToBase();
-    }
-  }, () => {
-    clearTimeout(timer);
-    notify('Связь с базой прервалась. Обнови страницу.');
-  });
-  db.collection('seasons').onSnapshot((snap) => {
-    setSeasons(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  }, () => {});
-  db.collection('records').onSnapshot((snap) => {
-    setRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  }, () => {});
-  // Журнал переименований (tickets/rename-title.md): нет доступа — без него страница работает, как раньше.
-  db.collection('renames').onSnapshot((snap) => {
-    setRenameLog(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  }, () => {});
+  startBase(dbApi);
 })();
 </script>
 </body></html>
