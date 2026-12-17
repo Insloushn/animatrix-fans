@@ -1545,6 +1545,13 @@
     if (wins.length) add('win', '👑', 'Победитель', wins.length, `1-е место в конкурсе: ${wins.map((c) => `${c.name}${when(c) ? ` (${when(c)})` : ''}`).join(', ')}`, 'gold');
     const pods = list.filter((c) => c.place === 2 || c.place === 3);
     if (pods.length) add('podium', '🥉', 'Призёр', pods.length, `2–3 место в конкурсе: ${pods.map((c) => `${c.name} (${[`${c.place}-е`, when(c)].filter(Boolean).join(', ')})`).join(', ')}`, 'bronze');
+    // Законченные сезоны (season.json → archive): 1-е место топа и 1-е место антитопа; идущий сезон значков не даёт.
+    const done = Array.isArray(ctx && ctx.seasons) && ctx && ctx.playerId ? ctx.seasons : [];
+    const first = (rows) => (Array.isArray(rows) ? rows : []).some((r) => r && r.place === 1 && String(r.id) === String(ctx.playerId));
+    const champs = done.filter((z) => first(z && z.table)).map((z) => z.name);
+    if (champs.length) add('champ', '🍀', 'Чемпион сезона', champs.length, `1-е место в топе сезона: ${champs.join(', ')}`, 'gold');
+    const antis = done.filter((z) => first(z && z.antitop && z.antitop.table)).map((z) => z.name);
+    if (antis.length) add('anti', '💀', 'Антилидер сезона', antis.length, `1-е место в антитопе сезона: ${antis.join(', ')}`);
     const full = (titleList || []).filter((t) => t && t.done).map((t) => t.title);
     if (full.length) add('title', '📚', 'Тайтл целиком', full.length, `Собран целиком: ${full.join(', ')}`);
     const cards = (own && own.cards) || 0;
@@ -3299,15 +3306,27 @@
     if (!sz || !id) return null;
     const weeks = (contests || []).filter((c) => c && c.season === sz.id).map((c) => {
       const pl = (c.players || []).find((p) => String(p.id) === String(id));
-      return pl ? { id: c.id, name: c.name, n: (c.week && c.week.n) || null, points: pl.points, place: pl.place, of: (c.players || []).length, startedAt: c.startedAt } : null;
+      // full — засчитаны все крутки недели (в антитоп идут только такие, tickets/contest-antitop.md)
+      return pl ? { id: c.id, name: c.name, n: (c.week && c.week.n) || null, points: pl.points, place: pl.place, of: (c.players || []).length, startedAt: c.startedAt, ranks: pl.ranks || {}, full: Number(pl.pulls) >= (Number(c.limit) || 100) } : null;
     }).filter(Boolean).sort((a, b) => a.startedAt - b.startedAt);
     if (!weeks.length) return null;
     const table = sz.table || [];
     const row = table.find((r) => String(r.id) === String(id)) || null;
     const best = weeks.reduce((a, w) => (w.points > a.points ? w : a), weeks[0]);
+    // Худшая полная неделя: меньше очков; при равных — меньше SSS, потом SS… (как в антитопе бота); дальше — более ранняя.
+    const worst = weeks.filter((w) => w.full).reduce((a, w) => {
+      if (!a) return w;
+      const d = w.points - a.points || ['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F'].reduce((x, r) => x || (Number(w.ranks[r]) || 0) - (Number(a.ranks[r]) || 0), 0);
+      return d < 0 ? w : a;
+    }, null);
+    weeks.forEach((w) => { w.best = w === best; w.worst = w === worst; });
+    const anti = sz.antitop && Array.isArray(sz.antitop.table) ? sz.antitop.table : null;
+    const antiRow = anti ? anti.find((r) => String(r.id) === String(id)) || null : null;
     return {
       name: sz.name, place: row ? row.place : null, tied: row ? table.filter((r) => r.place === row.place).length : 0, of: table.length,
       points: row ? row.points : best.points, bestWeek: row ? row.weekN : best.n, prize: row ? row.prize || 0 : 0, share: row ? row.share || 0 : 0, weeks,
+      worst: worst ? { points: worst.points, n: worst.n, name: worst.name } : null,
+      antiPlace: antiRow ? antiRow.place : null, antiTied: antiRow ? anti.filter((r) => r.place === antiRow.place).length : 0, antiOf: anti ? anti.length : 0, antiPrize: antiRow ? antiRow.prize || 0 : 0,
     };
   }
 

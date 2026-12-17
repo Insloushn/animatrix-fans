@@ -1811,7 +1811,7 @@ h1, h2, .place, .big, .am-rlabel, .am-h3, .profile-settings summary { font-varia
     </div>
   </div>
 
-<script src="engine.js?v=9a95703c8c"></script>
+<script src="engine.js?v=25fb28b3fa"></script>
 <script>
 const E = window.AniEngine;
 const ICONS = E.CLASS_ICONS;
@@ -5366,7 +5366,7 @@ function renderProfile() {
   const visit = banner ? E.profileTiles({ pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50, own, totalCards: heroes.length, t, art, favorite: favFirst, titles: titleSum }, profileFor(key).tiles) : [];
   const visitHtml = visit.length ? `<div class="visit-tiles">${visit.map((x) => `<button type="button" class="visit-tile${x.tone ? ` ${x.tone}` : ''}${x.code === 'fv' && x.heroId ? ' fv' : ''}" data-visit-go="${esc(x.anchor)}"${x.code === 'fv' ? ` title="${esc(x.value)}"` : ''}><span class="small muted">${esc(x.label)}</span>${visitValueHtml(x)}${x.note ? `<span class="small muted">${esc(x.note)}</span>` : ''}</button>`).join('')}</div>` : '';
   // Значки (tickets/profile-badges.md): конкурсы, тайтлы, коллекция, крутки, удача — и в своём, и в чужом профиле.
-  const badges = E.profileBadges({ contests: p.contests, titleList, own: { ...own, sss: key.startsWith('id:') ? ownSssCount(key.slice(3)) : 0 }, pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50 });
+  const badges = E.profileBadges({ contests: p.contests, seasons: cupSeason && cupSeason.archive, playerId: key.startsWith('id:') ? key.slice(3) : '', titleList, own: { ...own, sss: key.startsWith('id:') ? ownSssCount(key.slice(3)) : 0 }, pp, pulls: pullStats, luckMin: (pullStats && pullStats.luckMin) || 50 });
   const head = `<div class="card profile-head${banner ? ' has-banner' : ''}">
       ${banner ? bannerHtml(banner) : ''}${banner ? '<div class="profile-main">' : ''}${avatarHtml(key, name, true)}
       <div class="profile-name">
@@ -5444,9 +5444,11 @@ function renderProfile() {
         ${tile('Место в сезоне', cup.place ? `№${cup.place}` : '—', cup.tied > 1 ? `делят ${cup.tied} игрока` : cup.of ? `из ${fmt(cup.of)}` : '')}
         ${tile('Лучшая неделя', `${fmt(cup.points)} 🎲`, cup.bestWeek ? `неделя ${cup.bestWeek}` : '')}
         ${tile('Сейчас положено', cup.prize ? `${fmt(cup.prize)} 💎` : '—', cup.prize ? 'если сезон закончится сейчас' : 'только топ-10')}
+        ${tile('Худшая неделя', cup.worst ? `${fmt(cup.worst.points)} 🎲` : '—', cup.worst ? (cup.worst.n ? `неделя ${cup.worst.n}` : '') : 'нужны все 100 круток')}
+        ${tile('Антитоп', cup.antiPlace ? `№${cup.antiPlace}` : '—', cup.antiPlace === 1 && cup.antiPrize ? `сейчас положено ${fmt(cup.antiPrize)} 💎` : cup.antiPlace ? (cup.antiTied > 1 ? `делят ${cup.antiTied} игрока` : `из ${fmt(cup.antiOf)}`) : 'нужна неделя со всеми 100')}
       </div>
-      <ol class="best-list rec-best">${cup.weeks.map((w) => `<li><span>${w.n ? `Неделя ${w.n}: ` : ''}<b>${esc(w.name)}</b> — ${fmt(w.points)} 🎲</span><span>место ${w.place} из ${w.of}</span></li>`).join('')}</ol>
-      <p class="small muted">В сезон идёт лучшая неделя — очки одной недели, не сумма.</p>
+      <ol class="best-list rec-best">${cup.weeks.map((w) => `<li><span>${w.best ? '🏅 ' : ''}${w.worst ? '💀 ' : ''}${w.n ? `Неделя ${w.n}: ` : ''}<b>${esc(w.name)}</b> — ${fmt(w.points)} 🎲</span><span>место ${w.place} из ${w.of}</span></li>`).join('')}</ol>
+      <p class="small muted">В сезон идёт лучшая неделя — очки одной недели, не сумма. 🏅 — лучшая неделя, 💀 — худшая из полных (все 100 круток).</p>
     </div>` : '';
   const recRows = p.records.best.map((b) => `<li>
       <span>${b.rank <= 3 ? recPlace(b.rank) : `№${b.rank}`} <b>${esc(recEventName(b.event))}</b> — ${esc(recValue(b.event, b.value))}</span>
@@ -6219,6 +6221,29 @@ function cupSeasonTable(rows) {
     </tr>`).join('')}</tbody>
   </table></div>`;
 }
+function cupAntiTable(rows) {
+  return `<div class="table-box"><table class="m-rows">
+    <thead><tr><th class="left">Место</th><th class="left">Игрок</th><th>🎲 Очки · 💎</th></tr></thead>
+    <tbody>${rows.map((p) => `<tr class="has-lead rec-row">
+      <td class="left place m-lead">${p.place}</td>
+      <td class="left m-main">${playerNameLink(p.id ? `id:${p.id}` : '', p.name)}<span class="small muted" style="display:block">худшая — неделя ${Number(p.weekN) || '?'}</span></td>
+      <td class="m-side">${fmt(p.points)} 🎲<span class="small muted" style="display:block">${p.prize ? `${fmt(p.prize)} 💎` : '—'}</span></td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+const cupAntiRules = (prize) => `Антитоп сезона: у каждого игрока — его худшая неделя из тех, где сделаны все 100 круток. У кого она меньше всех, получает ${fmt(prize)} 💎 по итогам сезона (из отдельного приза, не из банка). Равные очки — выше тот, у кого меньше редких карт. На топ сезона не влияет.`;
+// Блок «💀 Антитоп» карточки сезона: 5 худших и приз, остальные — в «Вся таблица». Нет поля (старый season.json) — блока нет.
+function cupAntiBlock(sz, past) {
+  const a = sz.antitop;
+  if (!a || !Array.isArray(a.table)) return '';
+  const top = a.table.slice(0, 5);
+  const rest = a.table.slice(5);
+  return `<h3>💀 Антитоп</h3>
+    <p class="small">Приз: <b>${fmt(a.prize || 0)} 💎</b> — отдельно от банка</p>
+    ${past ? '' : `<p class="small muted">${esc(cupAntiRules(a.prize || 0))}</p>`}
+    ${top.length ? cupAntiTable(top) : '<p class="empty">Полных недель (все 100 круток) ещё не было.</p>'}
+    ${rest.length ? `<details><summary class="small muted">Вся таблица антитопа: ещё ${rest.length}</summary>${cupAntiTable(rest)}</details>` : ''}`;
+}
 const fmtShare = (n) => String(Math.round(Number(n) * 10) / 10).replace('.', ',');
 
 function cupSeasonCard(sz, past) {
@@ -6239,6 +6264,7 @@ function cupSeasonCard(sz, past) {
     <p class="small">Доли мест: ${shares}</p>
     ${top.length ? cupSeasonTable(top) : '<p class="empty">Недель сезона ещё не было.</p>'}
     ${rest.length ? `<details><summary class="small muted">Вся таблица: ещё ${rest.length}</summary>${cupSeasonTable(rest)}</details>` : ''}
+    ${cupAntiBlock(sz, past)}
     ${weeks ? `<h3>Недели сезона</h3><ul class="best-list">${weeks}</ul>` : ''}
   </article>`;
 }
@@ -9724,7 +9750,7 @@ function initTelegram(app) {
 // ---------- Админ-панель (tickets/admin-panel.md) ----------
 // admin.js грузится только у админа в Telegram на нашем адресе: игроки, github.io и браузер вне Telegram его не качают.
 // Сборка ставит метку версии (scripts/build-site.js), как у engine.js.
-const ADMIN_JS = 'admin.js?v=ab4613808d';
+const ADMIN_JS = 'admin.js?v=8eedecc04a';
 function loadAdmin(open = false) {
   if (!OWN_SITE || !tgAdmin() || window.AniAdmin || $('adminJs')) return;
   const s = document.createElement('script');

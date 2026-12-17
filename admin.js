@@ -443,7 +443,7 @@
           <button class="btn" data-adm-do="bank_add"${busy()}>Внести</button>
         </div>
         ${msgHtml('bank')}
-        ${d.log && d.log.length ? `<details><summary class="small muted">Пополнения · ${d.log.length}</summary><ul class="adm-list small">${d.log.map((x) => `<li><span>${x.n > 0 ? '+' : '−'}${fmt(Math.abs(x.n))} 💎${x.note ? ` — ${h(x.note)}` : ''}</span><span class="muted">${mskTime(x.at)}</span></li>`).join('')}</ul></details>` : ''}
+        ${d.log && d.log.length ? `<details><summary class="small muted">Пополнения · ${d.log.length}</summary><ul class="adm-list small">${d.log.map((x) => `<li><span>${x.antitop != null ? `💀 приз антитопа: ${fmt(x.antitop)} 💎` : `${x.n > 0 ? '+' : '−'}${fmt(Math.abs(x.n))} 💎${x.note ? ` — ${h(x.note)}` : ''}`}</span><span class="muted">${mskTime(x.at)}</span></li>`).join('')}</ul></details>` : ''}
       </article>
       <article class="card">
         <h2>Доли мест, %</h2>
